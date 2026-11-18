@@ -105,6 +105,7 @@ export function SchedulePanel({
           calendar={calendar}
           focusTarget={focusTarget}
           onChanged={onChanged}
+          selectedDate={selectedDate}
           tasks={datedTasks}
           timezone={timezone}
         />

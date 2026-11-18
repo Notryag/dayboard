@@ -190,7 +190,8 @@ export function ScheduleItemSheet({
             </button>
             {status === "open" ? (
               <button className={styles.cancelButton} disabled={busy} onClick={() => setConfirmCancel(true)} type="button">
-                <Trash2 aria-hidden="true" size={16} />{t("common.cancel")}
+                <Trash2 aria-hidden="true" size={16} />
+                {item.kind === "calendar" ? t("schedule.cancelCalendarAction") : t("schedule.cancelTaskAction")}
               </button>
             ) : null}
           </footer>

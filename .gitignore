@@ -20,9 +20,11 @@ out/
 coverage/
 playwright-report/
 test-results/
+/.playwright-mcp/
 *.tsbuildinfo
 
 # Logs and local files
+/CONOUT$
 *.log
 .DS_Store
 .vercel/

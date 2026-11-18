@@ -1,5 +1,5 @@
 .item {
-  --schedule-item-icon-size: 36px;
+  --schedule-item-icon-size: 24px;
   --schedule-item-control-size: var(--control-size);
   --schedule-item-checkbox-size: 20px;
 
@@ -40,8 +40,10 @@
   background: var(--dayboard-color-task);
 }
 
-.item:hover {
-  background: var(--dayboard-color-surface-hover);
+@media (hover: hover) {
+  .item:hover {
+    background: var(--dayboard-color-surface-hover);
+  }
 }
 
 .item:active {
@@ -174,7 +176,6 @@
   align-items: center;
   justify-content: center;
   color: var(--dayboard-color-calendar);
-  background: var(--dayboard-color-calendar-surface);
 }
 
 .icon {
@@ -185,7 +186,23 @@
 
 .taskIcon {
   color: var(--dayboard-color-task);
-  background: var(--dayboard-color-task-surface);
+}
+
+.itemMainWithoutIcon {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.past .copy strong,
+.past .metaText {
+  color: var(--dayboard-color-text-muted);
+}
+
+.past::before {
+  opacity: var(--opacity-disabled);
+}
+
+.past.agenda {
+  background: transparent;
 }
 
 .copy {
@@ -231,6 +248,12 @@
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
+}
+
+.task .copy strong {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .chat .copy strong {
@@ -306,7 +329,10 @@
 .sheetIcon {
   width: var(--control-size);
   height: var(--control-size);
-  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dayboard-color-calendar);
 }
 
 .sheetHeading {
@@ -334,10 +360,17 @@
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   color: var(--dayboard-color-text-muted);
-  background: var(--dayboard-color-surface-muted);
+  background: transparent;
   cursor: pointer;
+}
+
+@media (hover: hover) {
+  .closeButton:hover {
+    color: var(--dayboard-color-text);
+    background: var(--dayboard-color-surface-muted);
+  }
 }
 
 .details {
@@ -359,7 +392,7 @@
 .detailLine svg {
   flex: 0 0 auto;
   margin-top: var(--schedule-detail-icon-offset);
-  color: var(--dayboard-color-primary);
+  color: var(--dayboard-color-text-muted);
 }
 
 .status {
@@ -408,28 +441,33 @@
 }
 
 .actions {
-  grid-template-columns: 1fr;
-  padding: 0 var(--space-5) var(--space-5);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--space-1) var(--space-5) var(--space-4);
+}
+
+.actions > :only-child {
+  grid-column: 1 / -1;
 }
 
 .actions button {
-  justify-content: flex-start;
   min-height: var(--field-size);
   padding-inline: var(--space-4);
 }
 
-.actions .editButton {
-  color: var(--dayboard-color-primary);
-  background: var(--dayboard-color-primary-surface);
-}
-
 .actions .completeButton {
-  color: var(--dayboard-color-success);
-  border-color: var(--dayboard-color-success);
-  background: var(--dayboard-color-success-surface);
+  border-color: var(--dayboard-color-primary);
+  color: var(--dayboard-color-primary-foreground);
+  background: var(--dayboard-color-primary);
 }
 
-.actions .cancelButton,
+.actions .cancelButton {
+  grid-column: 1 / -1;
+  min-height: var(--control-size);
+  border-color: transparent;
+  color: var(--dayboard-color-danger);
+  background: transparent;
+}
+
 .confirmation .dangerButton {
   color: var(--dayboard-color-danger);
   border-color: color-mix(in srgb, var(--dayboard-color-danger), var(--dayboard-color-border) 55%);

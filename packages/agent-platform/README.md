@@ -50,5 +50,5 @@ durable application lifecycle rules through a `RunExecutionDriver` port. A produ
 bridges the two, so neither lower-level package imports the other. This package must not import
 `dayboard` or contain scheduling, calorie, exercise, or other product domain semantics. See
 [ADR-008](../../docs/adr/008-introduce-agent-application-platform.md),
-[ADR-009](../../docs/adr/009-keep-platform-and-north-independent.md), and the
-[extraction guide](../../docs/agent-platform-extraction.md).
+[ADR-009](../../docs/adr/009-keep-platform-and-north-independent.md), and the current
+[ownership map](../../docs/current/architecture.md).

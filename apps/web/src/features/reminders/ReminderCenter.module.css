@@ -1,13 +1,25 @@
 .trigger {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: var(--control-size);
+  height: var(--control-size);
+  flex: 0 0 var(--control-size);
   border: var(--border-width) solid var(--dayboard-color-glass-border);
   border-radius: var(--radius-pill);
   color: var(--dayboard-color-text-muted);
   background: var(--dayboard-color-glass-surface);
   box-shadow: var(--shadow-message);
+  -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
+  transition:
+    color var(--motion-fast) ease,
+    background var(--motion-fast) ease;
+}
+
+@media (hover: hover) {
+  .trigger:hover {
+    color: var(--dayboard-color-text);
+    background: var(--dayboard-color-surface-raised);
+  }
 }
 
 .badge {

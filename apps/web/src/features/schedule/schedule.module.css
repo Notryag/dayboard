@@ -7,7 +7,7 @@
   --schedule-marker-column-width: 30px;
   --schedule-agenda-row-min-height: 0;
   --schedule-agenda-card-gap: var(--space-2);
-  --schedule-agenda-card-min-height: 76px;
+  --schedule-agenda-card-min-height: 64px;
   --schedule-task-row-min-height: 52px;
   --schedule-empty-min-height: 84px;
   --schedule-inline-action-size: 32px;
@@ -280,6 +280,36 @@
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.agendaList > .pastAgendaRow > time {
+  opacity: var(--opacity-subtle);
+}
+
+.agendaList > .nowMarker {
+  align-items: center;
+  color: var(--dayboard-color-primary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.agendaList > .nowMarker > time {
+  padding-top: 0;
+  color: inherit;
+}
+
+.agendaList > .nowMarker > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.agendaList > .nowMarker > span::after {
+  height: var(--border-width-strong);
+  flex: 1;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  content: "";
 }
 
 .taskList li {

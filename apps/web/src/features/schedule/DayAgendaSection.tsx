@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronDown, Clock3, LoaderCircle, RotateCw } from "lucide-react";
 import { useI18n } from "@/i18n";
-import { formatScheduleTime } from "./date";
+import { dateKeyInTimezone, formatScheduleTime } from "./date";
 import { ScheduleItem } from "./ScheduleItem";
 import type { CalendarEntry, ScheduleChange, TaskItem } from "./types";
 import type { SchedulePageResource } from "./useSchedulePage";
@@ -14,6 +14,7 @@ type DayAgendaSectionProps = {
   calendar: SchedulePageResource<CalendarEntry>;
   focusTarget: ReminderFocusTarget | null;
   onChanged: (change?: ScheduleChange) => void;
+  selectedDate: string;
   tasks: SchedulePageResource<TaskItem>;
   timezone: string;
 };
@@ -21,6 +22,22 @@ type DayAgendaSectionProps = {
 type AgendaItem =
   | { entry: CalendarEntry; id: string; kind: "calendar"; label: string; sortKey: string }
   | { id: string; kind: "task"; label: string; sortKey: string; task: TaskItem };
+
+const NOW_REFRESH_MS = 60_000;
+
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), NOW_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+function isPastCalendarEntry(item: AgendaItem, now: number) {
+  if (item.kind !== "calendar" || !item.entry.end_time) return false;
+  return Date.parse(item.entry.end_time) <= now;
+}
 
 function RetryNotice({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useI18n();
@@ -38,10 +55,12 @@ export function DayAgendaSection({
   calendar,
   focusTarget,
   onChanged,
+  selectedDate,
   tasks,
   timezone,
 }: DayAgendaSectionProps) {
   const { locale, t } = useI18n();
+  const now = useNow();
   const items = useMemo<AgendaItem[]>(() => {
     const calendarItems: AgendaItem[] = calendar.items.map((entry) => ({
       entry,
@@ -65,6 +84,20 @@ export function DayAgendaSection({
   const loadingWithoutItems = !items.length && (calendar.loading || tasks.loading);
   const hasErrors = Boolean(calendar.error || tasks.error);
   const hasMore = Boolean(calendar.cursor || tasks.cursor);
+  const nowDate = new Date(now);
+  const showNow = selectedDate === dateKeyInTimezone(nowDate, timezone) &&
+    (items.length > 0 || (!loadingWithoutItems && !hasErrors));
+  const nextTimedIndex = showNow ? items.findIndex((item) => {
+    const time = item.kind === "calendar" ? item.entry.start_time : item.task.due_at;
+    return time !== null && Date.parse(time) > now;
+  }) : -1;
+  const markerIndex = nextTimedIndex === -1 ? items.length : nextTimedIndex;
+  const nowMarker = showNow ? (
+    <li aria-hidden="true" className={styles.nowMarker}>
+      <time>{formatScheduleTime(nowDate.toISOString(), timezone, locale)}</time>
+      <span>{t("schedule.now")}</span>
+    </li>
+  ) : null;
 
   return (
     <section
@@ -89,31 +122,39 @@ export function DayAgendaSection({
         </div>
       ) : null}
 
-      {!loadingWithoutItems && !items.length && !hasErrors ? (
-        <p className={styles.empty}>{t("schedule.todayEmpty")}</p>
+      {items.length || nowMarker ? (
+        <ol className={styles.agendaList}>
+          {items.map((item, index) => {
+            const past = isPastCalendarEntry(item, now);
+            return (
+              <Fragment key={item.id}>
+                {index === markerIndex ? nowMarker : null}
+                <li className={past ? styles.pastAgendaRow : undefined}>
+                  <time dateTime={item.sortKey}>{item.label}</time>
+                  <ScheduleItem
+                    highlighted={
+                      focusTarget?.sourceId === (item.kind === "calendar" ? item.entry.id : item.task.id)
+                    }
+                    item={
+                      item.kind === "calendar"
+                        ? { kind: "calendar", value: item.entry }
+                        : { kind: "task", value: item.task }
+                    }
+                    onChanged={onChanged}
+                    past={past}
+                    timezone={timezone}
+                    variant="agenda"
+                  />
+                </li>
+              </Fragment>
+            );
+          })}
+          {markerIndex === items.length ? nowMarker : null}
+        </ol>
       ) : null}
 
-      {items.length ? (
-        <ol className={styles.agendaList}>
-          {items.map((item) => (
-            <li key={item.id}>
-              <time dateTime={item.sortKey}>{item.label}</time>
-              <ScheduleItem
-                highlighted={
-                  focusTarget?.sourceId === (item.kind === "calendar" ? item.entry.id : item.task.id)
-                }
-                item={
-                  item.kind === "calendar"
-                    ? { kind: "calendar", value: item.entry }
-                    : { kind: "task", value: item.task }
-                }
-                onChanged={onChanged}
-                timezone={timezone}
-                variant="agenda"
-              />
-            </li>
-          ))}
-        </ol>
+      {!loadingWithoutItems && !items.length && !hasErrors ? (
+        <p className={styles.empty}>{t("schedule.todayEmpty")}</p>
       ) : null}
 
       {calendar.error ? <RetryNotice message={calendar.error} onRetry={calendar.retry} /> : null}

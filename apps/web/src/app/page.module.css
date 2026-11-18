@@ -46,12 +46,10 @@
   position: relative;
   grid-column: 2;
   justify-self: center;
-  min-width: 0;
-  overflow: hidden;
+  isolation: isolate;
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -121,9 +119,11 @@
     background var(--motion-fast) ease;
 }
 
-.floatingHeaderButton:hover {
-  color: var(--dayboard-color-text);
-  background: var(--dayboard-color-surface-muted);
+@media (hover: hover) {
+  .floatingHeaderButton:hover {
+    color: var(--dayboard-color-text);
+    background: var(--dayboard-color-surface-raised);
+  }
 }
 
 .floatingHeaderButton:focus-visible {

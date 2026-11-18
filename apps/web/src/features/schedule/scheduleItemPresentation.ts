@@ -60,7 +60,7 @@ export function scheduleItemMeta(
   if (item.kind === "calendar") {
     if (item.value.status === "cancelled") return getMessage(locale, "schedule.cancelledCalendar");
     if (item.value.timing_kind === "anytime") {
-      if (variant === "agenda") return getMessage(locale, "schedule.anytime");
+      if (variant === "agenda") return "";
       const date = new Intl.DateTimeFormat(locale, {
         month: "numeric",
         day: "numeric",
@@ -79,9 +79,7 @@ export function scheduleItemMeta(
   if (item.value.status === "completed") return getMessage(locale, "schedule.completedTask");
   if (item.value.status === "cancelled") return getMessage(locale, "schedule.cancelledTask");
   if (variant === "agenda") return getMessage(locale, "schedule.dueTask");
-  if (variant === "task") return item.value.due_at
-    ? getMessage(locale, "schedule.task")
-    : getMessage(locale, "schedule.unscheduled");
+  if (variant === "task") return item.value.due_at ? getMessage(locale, "schedule.task") : "";
   return item.value.due_at
     ? `${getMessage(locale, "schedule.task")} · ${formatScheduleDateTime(item.value.due_at, timezone, locale)}`
     : getMessage(locale, "schedule.taskList");

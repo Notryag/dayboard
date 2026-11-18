@@ -8,7 +8,7 @@ These notes are for coding agents working on Dayboard.
 - Treat `docs/current/` as the only canonical whole-system description. ADRs explain decisions;
   `docs/archive/` is historical and must not guide implementation.
 - Read `docs/engineering-guidelines.md` before adding code.
-- Before changing the frontend, also read the frontend sections routed by `docs/README.md`, including `docs/ui-design.md`.
+- Before changing the frontend, also read the frontend sections routed by `docs/README.md`, including `docs/current/ui-design.md`.
 - Keep `docs/PROJECT_STATE.md` limited to version, completed work, next milestone, known issues, and
   release checks.
 
@@ -17,7 +17,7 @@ These notes are for coding agents working on Dayboard.
 - The active production checkout is `/home/zx/dayboard`. Do not deploy from another checkout.
 - Docker Compose owns PostgreSQL, Redis, API, Worker, and Web in production. Do not add another
   process manager for these application services.
-- Read `docs/deploy.md` before changing deployment files or restarting services.
+- Read `docs/operations/deploy.md` before changing deployment files or restarting services.
 - Never run `docker compose down -v` in production. The named PostgreSQL and Redis volumes contain
   product data.
 - Build replacement images before recreating application containers so a build failure does not

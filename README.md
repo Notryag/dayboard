@@ -61,10 +61,10 @@ Dayboard 对清晰日视图和弹性日常规划的关注，受到
 
 开发者也应从[文档索引](./docs/README.md)开始，而不是一次读完所有文档：
 
-- [当前实现](./docs/current/README.md)：架构、模块、产品模型、Run 生命周期和时间协议。
+- [当前实现](./docs/current/README.md)：架构、Agent 契约、产品模型、Run 生命周期和时间协议。
 - [工程规范](./docs/engineering-guidelines.md)：代码边界、测试策略和安全要求。
-- [UI 设计基线](./docs/ui-design.md)：移动端视觉与交互规则。
-- [部署指南](./docs/deploy.md)：生产构建、发布、回滚和健康检查。
+- [UI 设计基线](./docs/current/ui-design.md)：移动端视觉与交互规则。
+- [部署指南](./docs/operations/deploy.md)：生产构建、发布、回滚和健康检查。
 - [当前进度](./docs/PROJECT_STATE.md)：版本、下一里程碑、已知问题和发布检查。
 
 ## 技术概览
@@ -127,7 +127,7 @@ OPENAI_BASE_URL=
 
 通过 Northgate 做小流量验证时，可以保留原供应商连接，并额外设置
 `DAYBOARD_NORTHGATE_BASE_URL`、`DAYBOARD_NORTHGATE_APPLICATION_KEY` 和
-`DAYBOARD_NORTHGATE_CANARY_USER_IDS`。具体步骤见[部署指南](./docs/deploy.md)。
+`DAYBOARD_NORTHGATE_CANARY_USER_IDS`。具体步骤见[部署指南](./docs/operations/deploy.md)。
 
 ### 2. 启动后端
 
@@ -150,7 +150,7 @@ npm run dev
 ```
 
 打开 <http://localhost:3000>，注册一个本地账号即可开始使用。生产环境请使用
-Docker Compose 和 Nginx，具体流程见[部署指南](./docs/deploy.md)。
+Docker Compose 和 Nginx，具体流程见[部署指南](./docs/operations/deploy.md)。
 
 ## 仓库结构
 

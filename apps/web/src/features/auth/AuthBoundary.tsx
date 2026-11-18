@@ -100,7 +100,7 @@ function AuthContent({ children }: { children: React.ReactNode }) {
           <CalendarDays aria-hidden="true" size={24} />
           <span>Dayboard</span>
         </div>
-        <h1 id="auth-title">
+        <h1 className={isRecovery ? undefined : styles.visuallyHidden} id="auth-title">
           {mode === "login"
             ? t("auth.login")
             : mode === "register"

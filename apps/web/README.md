@@ -27,4 +27,4 @@ Web image; changing only the environment of an existing container cannot update 
 
 Production does not run Next.js directly on the host. Build and start Web together with API,
 Worker, PostgreSQL, and Redis through the root Docker Compose project. See the
-[Docker deployment guide](../../docs/deploy.md).
+[Docker deployment guide](../../docs/operations/deploy.md).

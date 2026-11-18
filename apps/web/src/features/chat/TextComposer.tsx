@@ -15,6 +15,7 @@ type TextComposerProps = {
   onSubmit: (value: string) => void;
   onSwitchToVoice: () => void;
   value: string;
+  voiceAvailable: boolean;
 };
 
 export function TextComposer({
@@ -27,6 +28,7 @@ export function TextComposer({
   onSubmit,
   onSwitchToVoice,
   value,
+  voiceAvailable,
 }: TextComposerProps) {
   const { t } = useI18n();
   return (
@@ -40,7 +42,7 @@ export function TextComposer({
       <button
         aria-label={t("chat.switchToVoice")}
         className={styles.iconButton}
-        disabled={disabled || isSubmitting}
+        disabled={disabled || isSubmitting || !voiceAvailable}
         onClick={onSwitchToVoice}
         title={t("chat.voiceInput")}
         type="button"

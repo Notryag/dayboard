@@ -139,6 +139,8 @@ export function Composer({
   });
 
   const voiceAvailable = Boolean(capabilities?.available && recorder.isSupported);
+  const showVoiceInput =
+    inputMode === "voice" && !isSubmitting && (!capabilitiesResolved || voiceAvailable);
 
   useEffect(() => {
     if (wasSubmittingRef.current && !isSubmitting && voiceAvailable) {
@@ -181,7 +183,7 @@ export function Composer({
         </div>
       ) : null}
 
-      {inputMode === "voice" && !isSubmitting ? (
+      {showVoiceInput ? (
         <VoiceComposer
           disabled={disabled || !voiceAvailable}
           elapsedSeconds={recorder.elapsedSeconds}
@@ -209,6 +211,7 @@ export function Composer({
           onSubmit={onSubmit}
           onSwitchToVoice={() => onInputModeChange("voice")}
           value={value}
+          voiceAvailable={voiceAvailable}
         />
       )}
     </div>

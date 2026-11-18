@@ -15,6 +15,7 @@ import { ConversationBootstrapNotice } from "@/features/chat/ConversationBootstr
 import { ChatMessageList } from "@/features/chat/ChatMessageList";
 import { useConversationSession } from "@/features/chat/useConversationSession";
 import { Composer, type InputMode } from "@/features/chat/Composer";
+import { ConversationSuggestions } from "@/features/chat/ConversationSuggestions";
 import { SchedulePanel } from "@/features/schedule/SchedulePanel";
 import { ScheduleSettingsDrawer } from "@/features/schedule/ScheduleSettingsDrawer";
 import { ScheduleUndoToast } from "@/features/schedule/ScheduleUndoToast";
@@ -134,9 +135,9 @@ function ChatHome() {
               variant="ghost"
             >
               {activeView === "chat" ? (
-                <CalendarDays aria-hidden="true" size={19} />
+                <CalendarDays aria-hidden="true" size={18} />
               ) : (
-                <MessageCircle aria-hidden="true" size={19} />
+                <MessageCircle aria-hidden="true" size={18} />
               )}
             </Button>
           </div>
@@ -185,6 +186,14 @@ function ChatHome() {
                     busy={isThreadBootstrapping}
                     error={bootstrapError}
                     onRetry={retryBootstrap}
+                  />
+                ) : null}
+                {!isSubmitting && !input && threadId && messages.length === 1 && messages[0].id === "welcome" ? (
+                  <ConversationSuggestions
+                    onSelect={(text) => {
+                      setInput(text);
+                      setInputMode("text");
+                    }}
                   />
                 ) : null}
                 <RunActivityTimeline

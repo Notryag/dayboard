@@ -59,7 +59,6 @@ test("record calendar creation and rescheduling for the README", async ({ page }
   await expect(page.getByRole("region", { name: "对话", exact: true })).toBeVisible();
   await page.waitForTimeout(2200);
 
-  await page.getByRole("button", { name: "切换到键盘输入" }).click();
   const input = page.getByPlaceholder("输入日程或任务");
   await input.pressSequentially("下周五下午三点和张总开会，两个小时", { delay: 85 });
   await page.waitForTimeout(700);

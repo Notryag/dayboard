@@ -18,6 +18,7 @@ import styles from "./ScheduleItem.module.css";
 
 type ScheduleItemProps = {
   highlighted?: boolean;
+  past?: boolean;
   item: ScheduleDisplayItem;
   timezone: string;
   variant?: "agenda" | "chat" | "task";
@@ -26,6 +27,7 @@ type ScheduleItemProps = {
 
 export function ScheduleItem({
   highlighted = false,
+  past = false,
   item,
   timezone,
   variant = "agenda",
@@ -40,6 +42,8 @@ export function ScheduleItem({
   const Icon = iconForScheduleItem(item.kind);
   const status = scheduleItemStatus(item);
   const showCompletionControl = variant !== "chat" && status !== "cancelled";
+  const showIcon = variant === "chat";
+  const meta = scheduleItemMeta(item, timezone, variant, locale);
 
   useEffect(() => {
     if (highlighted) itemRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -72,32 +76,35 @@ export function ScheduleItem({
           status !== "open" ? styles[status] : ""
         } ${item.kind === "calendar" ? styles.kindCalendar : styles.kindTask} ${
           !showCompletionControl ? styles.withoutCompletion : ""
-        } ${highlighted ? styles.highlighted : ""
-        }`}
+        } ${highlighted ? styles.highlighted : ""} ${past && status === "open" ? styles.past : ""}`}
         ref={itemRef}
         data-reminder-highlighted={highlighted ? "true" : undefined}
       >
         <button
           aria-label={`${t("common.more")} ${item.kind === "calendar" ? t("schedule.calendar") : t("schedule.task")}: ${scheduleItemTitle(item)}`}
-          className={styles.itemMain}
+          className={`${styles.itemMain} ${showIcon ? "" : styles.itemMainWithoutIcon}`}
           onClick={() => {
             setDirectError(null);
             setOpen(true);
           }}
           type="button"
         >
-          <span
-            aria-hidden="true"
-            className={`${styles.icon} ${item.kind === "task" ? styles.taskIcon : ""}`}
-          >
-            {createElement(Icon, { size: variant === "chat" ? 17 : 18, strokeWidth: 2.1 })}
-          </span>
+          {showIcon ? (
+            <span
+              aria-hidden="true"
+              className={`${styles.icon} ${item.kind === "task" ? styles.taskIcon : ""}`}
+            >
+              {createElement(Icon, { size: variant === "chat" ? 17 : 18, strokeWidth: 2.1 })}
+            </span>
+          ) : null}
           <span className={styles.copy}>
             <strong>{scheduleItemTitle(item)}</strong>
-            <span className={styles.metaRow}>
-              <span className={styles.metaText}>{scheduleItemMeta(item, timezone, variant, locale)}</span>
-              {status === "completed" ? <span className={styles.completedBadge}>{t("schedule.completed")}</span> : null}
-            </span>
+            {meta || status === "completed" ? (
+              <span className={styles.metaRow}>
+                {meta ? <span className={styles.metaText}>{meta}</span> : null}
+                {status === "completed" ? <span className={styles.completedBadge}>{t("schedule.completed")}</span> : null}
+              </span>
+            ) : null}
           </span>
         </button>
         {showCompletionControl ? (

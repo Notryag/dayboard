@@ -7,11 +7,6 @@ import {
   terminalEvents,
 } from "./api-fixture";
 
-async function openTextComposer(page: Page) {
-  await page.getByRole("button", { name: "切换到键盘输入" }).click();
-  return page.getByPlaceholder("输入日程或任务");
-}
-
 async function swipeWorkspace(
   page: Page,
   workspace: Locator,
@@ -65,6 +60,25 @@ test("switching between login and registration clears password fields", async ({
 
   await page.getByRole("button", { name: "登录", exact: true }).first().click();
   await expect(page.getByLabel("密码", { exact: true })).toHaveValue("");
+});
+
+test("unavailable voice falls back to typing and examples preserve drafts", async ({ page }) => {
+  await installApiFixture(page, { voiceAvailable: false });
+  await page.goto("/dayboard");
+
+  const input = page.getByPlaceholder("输入日程或任务");
+  const example = page.getByRole("button", { name: "明天上午九点开项目会" });
+  await expect(input).toBeEnabled();
+  await expect(page.getByRole("button", { name: "切换到语音输入" })).toBeDisabled();
+  await expect(example).toBeVisible();
+
+  await input.fill("我的草稿");
+  await expect(example).toBeHidden();
+  await expect(input).toHaveValue("我的草稿");
+
+  await input.clear();
+  await example.click();
+  await expect(input).toHaveValue("明天上午九点开项目会");
 });
 
 test("language selection updates the UI and survives a reload", async ({ page }) => {
@@ -153,7 +167,7 @@ test("multiple arrangements stream into separate schedule cards", async ({ page 
   const state = await installApiFixture(page);
   state.onCommand = () => ({ events: terminalEvents(parts), parts, persistedText: "安排好了。" });
   await page.goto("/dayboard");
-  const input = await openTextComposer(page);
+  const input = page.getByPlaceholder("输入日程或任务");
   await input.fill("明天九点开晨会，下午三点做客户访谈");
   await page.getByRole("button", { name: "发送" }).click();
   const results = page.getByLabel("本次安排");
@@ -227,7 +241,7 @@ test("activity merges one call lifecycle but keeps repeated tool calls separate"
     persistedText: "查找完成。",
   });
   await page.goto("/dayboard");
-  const input = await openTextComposer(page);
+  const input = page.getByPlaceholder("输入日程或任务");
   await input.fill("帮我查一下任务");
   await page.getByRole("button", { name: "发送" }).click();
 
@@ -263,7 +277,7 @@ test("calendar search streams every match before the assistant summary", async (
     persistedText: "明天有 2 项日程。",
   });
   await page.goto("/dayboard");
-  const input = await openTextComposer(page);
+  const input = page.getByPlaceholder("输入日程或任务");
   await input.fill("我明天有什么日程");
   await page.getByRole("button", { name: "发送" }).click();
 
@@ -378,6 +392,28 @@ test("reload restores history and rejoins an active Run", async ({ page }) => {
   expect(state.requests.some((request) => request.path === "/api/runs/run-active/events/stream")).toBeTruthy();
 });
 
+test("the now marker follows the selected date with only anytime entries", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-07-21T04:00:00Z"));
+  await installApiFixture(page, {
+    calendars: [calendarEntry({
+      title: "整理书架",
+      timing_kind: "anytime",
+      scheduled_date: "2026-07-21",
+      start_time: null,
+      end_time: null,
+    })],
+  });
+  await page.goto("/dayboard");
+  await page.getByRole("button", { name: "打开日程" }).click();
+
+  const now = page.getByText("现在", { exact: true });
+  await expect(page.getByRole("button", { name: /更多 日程: 整理书架/ })).toBeVisible();
+  await expect(now).toBeVisible();
+
+  await page.getByLabel("跳转日期").fill("2026-07-22");
+  await expect(now).toBeHidden();
+});
+
 test("calendar edit uses optimistic versions and can be undone", async ({ page }) => {
   const original = calendarEntry({ title: "产品评审" });
   const state = await installApiFixture(page, { calendars: [original] });
@@ -468,7 +504,7 @@ test("clarification choice resumes execution and writes the final item", async (
   };
 
   await page.goto("/dayboard");
-  const input = await openTextComposer(page);
+  const input = page.getByPlaceholder("输入日程或任务");
   await input.fill("安排设计评审");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("几点进行设计评审？")).toBeVisible();
