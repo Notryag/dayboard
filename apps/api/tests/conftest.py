@@ -2,160 +2,28 @@ from __future__ import annotations
 
 # ruff: noqa: E402 -- test database safety must be configured before importing dayboard.db
 
-from collections.abc import AsyncIterator
+import asyncio
 import os
 from uuid import UUID
 
 import pytest
-from sqlalchemy import delete
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession
 
 os.environ["DAYBOARD_RATE_LIMIT_ENABLED"] = "false"
 os.environ["DAYBOARD_ENV"] = "local"
 os.environ["DAYBOARD_AUTH_COOKIE_SECURE"] = "false"
 test_database_url = os.environ.get(
     "TEST_DATABASE_URL",
-    "postgresql+asyncpg://dayboard:dayboard@localhost:5432/dayboard_test",
+    "postgresql+asyncpg://dayboard:dayboard@127.0.0.1:5432/dayboard_test",
 )
 if not (make_url(test_database_url).database or "").endswith("_test"):
     raise RuntimeError("TEST_DATABASE_URL must use a database name ending in _test")
 os.environ["DATABASE_URL"] = test_database_url
 
-from dayboard.app.command_schemas import CommandRequest
-from dayboard.api.routes import get_command_dispatcher, get_stream_bridge
-from dayboard.api.dependencies import get_command_service
-from dayboard.composition.commands import build_command_service
-from dayboard.composition.platform import build_platform_services, build_run_service
-from north.runtime import END_SENTINEL, StreamEvent
+
 from agent_platform.core import UserContext
-from dayboard.api.auth import get_user_context
-from dayboard.db.models import (
-    AgentRunEventRow,
-    AgentRunRow,
-    CalendarEntryRow,
-    ConversationStateRow,
-    ConversationThreadRow,
-    IdempotencyKeyRow,
-    PasswordResetTokenRow,
-    ProviderUsageRecordRow,
-    TaskItemRow,
-    VoiceTranscriptRow,
-    ExternalIdentityRow,
-    UserCredentialRow,
-    UserProfileRow,
-    UserRow,
-    UserSessionRow,
-    ReminderDeliveryRow,
-)
-from dayboard.db.session import SessionLocal, get_session
-from dayboard.main import app
 
-
-class TestCommandService:
-    def __init__(self, session: AsyncSession) -> None:
-        self.session = session
-
-    async def create_command_run(
-        self,
-        context: UserContext,
-        request: CommandRequest,
-    ) -> UUID:
-        platform = build_platform_services(self.session)
-        submission = await platform.submissions.submit(
-            context,
-            input_message=request.message,
-        )
-        return submission.run_id
-
-    async def create_or_get_command_run(
-        self,
-        context: UserContext,
-        request: CommandRequest,
-        *,
-        idempotency_key: str | None = None,
-        thread_id: UUID | None = None,
-    ):
-        del idempotency_key
-        platform = build_platform_services(self.session)
-        submission = await platform.submissions.submit(
-            context,
-            input_message=request.message,
-            thread_id=thread_id,
-        )
-        return submission
-
-    async def fail_command_run(
-        self,
-        context: UserContext,
-        run_id: UUID,
-        exc: Exception,
-    ) -> None:
-        runs = build_run_service(self.session)
-        run = await runs.get_run(context, run_id)
-        assert run is not None
-        await runs.mark_failed(
-            context,
-            run,
-            error_type=type(exc).__name__,
-            error_message=str(exc),
-        )
-        await self.session.commit()
-
-
-class TestCommandDispatcher:
-    def __init__(self) -> None:
-        self.started: list[UUID] = []
-        self.cancelled: list[UUID] = []
-
-    async def enqueue(self, run_id: UUID) -> None:
-        self.started.append(run_id)
-
-    async def cancel(self, run_id: UUID) -> bool:
-        self.cancelled.append(run_id)
-        return True
-
-    async def health(self) -> dict[str, bool]:
-        return {"redis": True, "worker": True}
-
-
-class TestStreamBridge:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, str, dict]] = []
-
-    async def publish(
-        self,
-        run_id: str,
-        event_type: str,
-        data: dict,
-        *,
-        namespace: tuple[str, ...] = (),
-    ) -> None:
-        del namespace
-        self.events.append((run_id, event_type, data))
-
-    async def publish_end(self, run_id: str) -> None:
-        self.events.append((run_id, "__end__", {}))
-
-    async def subscribe(self, run_id: str, *, last_event_id=None, heartbeat_interval=15):
-        del heartbeat_interval
-        after_index = int((last_event_id or "0-0").split("-", 1)[0])
-        for index, (candidate_run_id, event_type, data) in enumerate(
-            self.events, start=1
-        ):
-            if candidate_run_id != run_id or index <= after_index:
-                continue
-            if event_type == "__end__":
-                yield END_SENTINEL
-                return
-            yield StreamEvent(
-                id=f"{index}-0",
-                event=event_type,
-                data=data,
-            )
-
-    async def cleanup(self, run_id: str, *, delay: float = 0) -> None:
-        del run_id, delay
+pytest_plugins = ["dayboard_test_fixtures"]
 
 
 @pytest.fixture
@@ -167,64 +35,17 @@ def user_context() -> UserContext:
     )
 
 
-@pytest.fixture
-async def db_session() -> AsyncIterator[AsyncSession]:
-    async with SessionLocal() as session:
-        await session.execute(delete(PasswordResetTokenRow))
-        await session.execute(delete(UserSessionRow))
-        await session.execute(delete(ExternalIdentityRow))
-        await session.execute(delete(UserCredentialRow))
-        await session.execute(delete(UserProfileRow))
-        await session.execute(delete(UserRow))
-        await session.execute(delete(ReminderDeliveryRow))
-        await session.execute(delete(ConversationStateRow))
-        await session.execute(delete(ProviderUsageRecordRow))
-        await session.execute(delete(AgentRunEventRow))
-        await session.execute(delete(IdempotencyKeyRow))
-        await session.execute(delete(AgentRunRow))
-        await session.execute(delete(ConversationThreadRow))
-        await session.execute(delete(CalendarEntryRow))
-        await session.execute(delete(TaskItemRow))
-        await session.execute(delete(VoiceTranscriptRow))
-        await session.commit()
-        yield session
-        await session.execute(delete(PasswordResetTokenRow))
-        await session.execute(delete(UserSessionRow))
-        await session.execute(delete(ExternalIdentityRow))
-        await session.execute(delete(UserCredentialRow))
-        await session.execute(delete(UserProfileRow))
-        await session.execute(delete(UserRow))
-        await session.execute(delete(ReminderDeliveryRow))
-        await session.execute(delete(ConversationStateRow))
-        await session.execute(delete(ProviderUsageRecordRow))
-        await session.execute(delete(AgentRunEventRow))
-        await session.execute(delete(IdempotencyKeyRow))
-        await session.execute(delete(AgentRunRow))
-        await session.execute(delete(ConversationThreadRow))
-        await session.execute(delete(CalendarEntryRow))
-        await session.execute(delete(TaskItemRow))
-        await session.execute(delete(VoiceTranscriptRow))
-        await session.commit()
+def pytest_collection_modifyitems(items):
+    for item in items:
+        marker = (
+            "postgres"
+            if ("db_session" in item.fixturenames or item.get_closest_marker("postgres"))
+            else "unit"
+        )
+        item.add_marker(getattr(pytest.mark, marker))
 
 
-@pytest.fixture
-async def api_app(db_session: AsyncSession, user_context: UserContext):
-    async def override_session() -> AsyncIterator[AsyncSession]:
-        yield db_session
-
-    def override_user_context() -> UserContext:
-        return user_context
-
-    dispatcher = TestCommandDispatcher()
-    stream_bridge = TestStreamBridge()
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_user_context] = override_user_context
-    app.dependency_overrides[get_command_service] = lambda: build_command_service(db_session)
-    app.dependency_overrides[get_command_dispatcher] = lambda: dispatcher
-    app.dependency_overrides[get_stream_bridge] = lambda: stream_bridge
-    app.state.test_command_dispatcher = dispatcher
-    app.state.test_stream_bridge = stream_bridge
-    try:
-        yield app
-    finally:
-        app.dependency_overrides.clear()
+def pytest_asyncio_loop_factories():
+    # psycopg's async PostgreSQL driver needs a selector loop on Windows.
+    factory = asyncio.SelectorEventLoop if os.name == "nt" else asyncio.new_event_loop
+    return {"default": factory}

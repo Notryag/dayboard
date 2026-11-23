@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -109,7 +110,7 @@ async def test_command_service_checks_budget_before_model_execution(
 
     def build_driver() -> DayboardRunExecutionDriver:
         return DayboardRunExecutionDriver(
-            unit_of_work=SimpleNamespace(),
+            unit_of_work=SimpleNamespace(events=SimpleNamespace(list_for_run=AsyncMock(return_value=[]))),
             conversations=SimpleNamespace(),
             runs=SimpleNamespace(),
             budget_guard=guard,

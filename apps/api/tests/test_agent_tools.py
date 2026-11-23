@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import json
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -300,7 +300,9 @@ async def test_agent_tool_message_splits_compact_content_from_full_artifact(
         "2026-07-10T10:00"
     )
     assert '"start_time":' not in result.content
-    assert presentation["start_time"] == "2026-07-10T02:00:00+00:00"
+    start_time = datetime.fromisoformat(presentation["start_time"])
+    assert start_time.utcoffset() == timedelta(0)
+    assert start_time == datetime(2026, 7, 10, 2, tzinfo=UTC)
     assert len(result.content.encode("utf-8")) <= 600
     assert count_tokens_approximately([result]) <= 120
 

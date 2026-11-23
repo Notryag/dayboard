@@ -152,6 +152,7 @@ agent_platform
 
 ### API 与 Worker
 
+- **代码入口：** `api/routes.py` 只组合路由；`health`、`reminders`、`scheduling`、`conversations`、`commands`、`runs` 和 `voice` 模块分别拥有对应 HTTP 契约。共享 FastAPI 依赖位于 `api/dependencies.py`，命令入队及失败映射归 `api/commands.py`。
 - **用途：** API 负责 HTTP/auth/SSE boundaries；Worker 负责 queued 和 cron entry points。
 - **负责：** transport validation、trusted context resolution、dispatch、job restoration，以及在声明的 use-case boundaries 上 commit 或 rollback。
 - **允许的依赖：** application services 和 composition scopes。
@@ -169,6 +170,7 @@ agent_platform
 
 ### Web
 
+- **代码入口：** `features/chat/runStreamState.ts` 负责 Run 事件归约、卡片合并和终态映射，`useRunStream.ts` 负责连接及恢复；`features/voice/recordingFormats.ts` 负责音频格式，录音资源的生命周期仍由 `useVoiceRecorder.ts` 拥有。
 - **用途：** authenticated mobile presentation、REST/SSE transport、gestures、recording 和 server-state caching。
 - **负责：** generated OpenAPI consumption、validated Run reducer、TanStack Query caches 和 UI-only state。
 - **禁止的依赖：** intent classification、user identity authority、direct persistence，或将 assistant prose 解析为 schedule objects。
@@ -200,6 +202,8 @@ agent_platform
 | Browser `RunEvent` | Dayboard API/Web boundary | Dayboard safe projector | 一个 Web reducer |
 
 不要用未版本化的 `dict[str, Any]` public protocol 替换其中任何一项。不要让 RuntimeJournal extensions 成为 browser message protocol，也不要通过查询当前 schedule rows 来重建历史 cards。
+
+REST 调度查询与 Agent 工件共用 `app/schedule_queries.py` 的 `CalendarEntryView` / `TaskItemView` 投影。模型可见的本地时间简短回执仍由 Agent 工具单独构造，不使用完整展示对象代替。
 
 ## 文档维护
 

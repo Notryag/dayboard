@@ -2,7 +2,7 @@ import type { ChatMessage } from "./ChatMessageList";
 import type { ScheduleResultPart } from "@/features/schedule/types";
 import type { ConversationMessage as ApiConversationMessage } from "@/lib/api/types";
 import { parseScheduleResultParts } from "./runEvents";
-import { getMessage, type Locale } from "@/i18n";
+import { getMessage, type Locale } from "@/i18n/messages";
 
 export type ConversationMessage = ApiConversationMessage;
 

@@ -40,6 +40,7 @@
 ## 指南与运维
 
 - [工程指南](./engineering-guidelines.md)：编码、分层、测试和安全。
+- [本地验证](./guides/testing.md)：测试分组、隔离数据库和跨平台 OpenAPI 检查命令。
 - [Agent 验收](./guides/agent-acceptance.md)：已部署实时模型的定向检查。
 - [Agent Eval](./guides/agent-eval.md)：版本化的定量调度基准。
 - [部署](./operations/deploy.md)：生产构建、发布、回滚和健康检查。

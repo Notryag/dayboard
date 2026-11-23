@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dayboard.app.schedule_queries import CalendarEntryView, TaskItemView
+
 from datetime import date, datetime, time, timedelta
 import asyncio
 from hashlib import sha256
@@ -166,43 +168,11 @@ class AgentUpdateTaskItemInput(BaseModel):
 
 
 def _calendar_entry_view(entry) -> dict[str, Any]:
-    return {
-        "id": str(entry.id),
-        "row_version": entry.row_version,
-        "title": entry.title,
-        "timing_kind": entry.timing_kind.value,
-        "scheduled_date": entry.scheduled_date.isoformat() if entry.scheduled_date else None,
-        "start_time": entry.start_time.isoformat() if entry.start_time else None,
-        "end_time": entry.end_time.isoformat() if entry.end_time else None,
-        "timezone": entry.timezone,
-        "participants": entry.participants,
-        "reminder": entry.reminder.model_dump() if entry.reminder else None,
-        "status": (
-            "cancelled"
-            if entry.cancelled_at is not None
-            else "completed"
-            if entry.completed_at is not None
-            else "scheduled"
-        ),
-        "created_by_run_id": (str(entry.created_by_run_id) if entry.created_by_run_id else None),
-        "created_at": entry.created_at.isoformat(),
-        "updated_at": entry.updated_at.isoformat(),
-    }
+    return CalendarEntryView.from_domain(entry).model_dump(mode="json")
 
 
 def _task_item_view(task) -> dict[str, Any]:
-    return {
-        "id": str(task.id),
-        "row_version": task.row_version,
-        "title": task.title,
-        "due_at": task.due_at.isoformat() if task.due_at else None,
-        "timezone": task.timezone,
-        "reminder": task.reminder.model_dump() if task.reminder else None,
-        "status": task.status.value,
-        "created_by_run_id": str(task.created_by_run_id) if task.created_by_run_id else None,
-        "created_at": task.created_at.isoformat(),
-        "updated_at": task.updated_at.isoformat(),
-    }
+    return TaskItemView.from_domain(task).model_dump(mode="json")
 
 
 def _calendar_entry_receipt(entry) -> dict[str, Any]:

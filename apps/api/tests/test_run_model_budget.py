@@ -122,7 +122,7 @@ async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
         await compaction_hooks[0](SimpleNamespace(summary_text="Error generating summary"))
 
     driver = DayboardRunExecutionDriver(
-        unit_of_work=SimpleNamespace(),
+        unit_of_work=SimpleNamespace(events=SimpleNamespace(list_for_run=AsyncMock(return_value=[]))),
         conversations=conversations,
         runs=SimpleNamespace(),
         budget_guard=guard,

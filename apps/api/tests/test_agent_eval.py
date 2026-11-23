@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import argparse
 from datetime import datetime
 from pathlib import Path
@@ -149,6 +151,7 @@ def test_agent_eval_counts_typed_clarification_outcome_as_builtin_tool() -> None
     assert counts == {"search_calendar_entries": 1, "ask_clarification": 1}
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode bits are not Windows ACLs")
 def test_agent_eval_reads_only_protected_token_files(tmp_path: Path) -> None:
     token_file = tmp_path / "token"
     token_file.write_text("eval-secret\n", encoding="utf-8")

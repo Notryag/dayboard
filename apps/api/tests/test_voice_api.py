@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.app.voice_ports import SpeechTranscriptionResult, TranscriptionError
-from dayboard.api.routes import get_audio_metadata_probe, get_speech_provider
+from dayboard.api.voice import get_audio_metadata_probe, get_speech_provider
 from dayboard.config import Settings, get_settings
 from dayboard.db.models import VoiceTranscriptRow
 from dayboard.integrations.audio_probe import AudioMetadata, InvalidAudioError
@@ -56,7 +56,7 @@ async def test_voice_startup_metric_is_logged_without_product_persistence(
         "press_to_cancel_ms": None,
         "error_name": None,
     }
-    with patch("dayboard.api.routes.logger") as voice_logger:
+    with patch("dayboard.api.voice.logger") as voice_logger:
         async with AsyncClient(
             transport=ASGITransport(app=api_app),
             base_url="http://test",

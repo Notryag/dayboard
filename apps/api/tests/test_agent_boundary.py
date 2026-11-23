@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import logging
+from structlog.testing import capture_logs
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -459,7 +459,6 @@ async def test_dayboard_driver_maps_north_clarification_result_to_platform_outco
 
 async def test_dayboard_driver_logs_and_projects_failure(
     user_context: UserContext,
-    caplog,
 ) -> None:
     recorded_failures = []
 
@@ -502,7 +501,7 @@ async def test_dayboard_driver_logs_and_projects_failure(
         executor_factory=fake_executor_factory(failing_invoker),
     )
 
-    with caplog.at_level(logging.ERROR, logger="dayboard.agent.run_execution"):
+    with capture_logs() as logs:
         with pytest.raises(RuntimeError, match="provider unavailable"):
             await driver.execute(
                 user_context,
@@ -513,4 +512,4 @@ async def test_dayboard_driver_logs_and_projects_failure(
             )
 
     assert recorded_failures == [("RuntimeError", "provider unavailable")]
-    assert "dayboard.command.failed" in caplog.text
+    assert any(event["event"] == "dayboard.command.failed" for event in logs)

@@ -12,7 +12,7 @@ from dayboard.composition.platform import build_run_service
 from dayboard.app.clarifications import ClarificationService
 from dayboard.app.conversation_presentations import build_dayboard_presentation
 from dayboard.composition.platform import build_conversation_service
-from dayboard.api.routes import get_command_dispatcher
+from dayboard.api.dependencies import get_command_dispatcher
 from agent_platform.core import AgentRunStatus, UserContext
 from dayboard.api.auth import get_user_context
 from dayboard.db.run_repositories import AgentRunEventRepository, AgentRunRepository
@@ -30,6 +30,24 @@ from dayboard.domain.interactions import (
     TaskItemChoiceOption,
     TaskItemChoicePresentation,
 )
+
+
+@pytest.mark.parametrize("key", ["", "x" * 201])
+@pytest.mark.parametrize("endpoint", ["command-runs", "thread-command", "clarification"])
+async def test_command_endpoints_reject_invalid_idempotency_keys(
+    api_app: FastAPI, key: str, endpoint: str,
+) -> None:
+    path = "/api/command-runs"
+    body = {"message": "明天开会"}
+    if endpoint == "thread-command":
+        path = f"/api/threads/{uuid4()}/command-runs"
+    elif endpoint == "clarification":
+        path = f"/api/threads/{uuid4()}/clarification-responses"
+        body = {"state_version": 1, "option_key": "candidate_1"}
+    async with AsyncClient(transport=ASGITransport(app=api_app), base_url="http://test") as client:
+        response = await client.post(path, headers={"Idempotency-Key": key}, json=body)
+    assert response.status_code == 422
+    assert api_app.state.test_command_dispatcher.started == []
 
 
 async def _create_run(

@@ -1,5 +1,5 @@
 import type { ScheduleDisplayItem, ScheduleResultPart } from "@/features/schedule/types";
-import { getMessage, type Locale } from "@/i18n";
+import { getMessage, type Locale } from "@/i18n/messages";
 
 import type { RunActivityStep } from "./runActivity";
 

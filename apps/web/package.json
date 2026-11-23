@@ -8,8 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "api:types": "openapi-typescript ${OPENAPI_URL:-http://localhost:8000/openapi.json} -o src/lib/api/schema.d.ts",
-    "api:types:check": "openapi-typescript ${OPENAPI_URL:-http://localhost:8000/openapi.json} -o src/lib/api/schema.d.ts --check",
+    "api:types": "node scripts/api-types.mjs",
+    "api:types:check": "node scripts/api-types.mjs --check",
+    "test:unit": "playwright test --config playwright.unit.config.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
