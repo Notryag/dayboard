@@ -116,7 +116,7 @@ async def test_command_service_checks_budget_before_model_execution(
             runs=SimpleNamespace(),
             budget_guard=guard,
             provider_usage=SimpleNamespace(),
-            runtime_event_uow_factory=lambda: None,
+            open_event_service=lambda: None,
             agent_factory=lambda context, run_id, compaction_hooks: object(),
             model_name=guard.settings.agent_model_name,
             stream_bridge=MemoryStreamBridge(),

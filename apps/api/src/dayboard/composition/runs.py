@@ -12,7 +12,7 @@ from north.runtime import StreamBridge
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.domain.identity import UserContext
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork, PlatformUnitOfWorkFactory
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 from dayboard.agent.budget import ProviderBudgetGuard
 from dayboard.agent.factory import build_dayboard_agent
 from dayboard.agent.clarification_candidates import RunClarificationCandidates
@@ -25,7 +25,7 @@ from dayboard.app.provider_usage_ports import ProviderUsageSettlementPort
 from dayboard.composition.platform import (
     PlatformServiceScope,
     build_platform_services,
-    build_platform_unit_of_work_factory,
+    open_runtime_event_service,
 )
 from dayboard.composition.provider_usage import build_provider_usage_settlement
 from dayboard.config import Settings, get_settings
@@ -47,7 +47,7 @@ def build_dayboard_agent_factory(
     checkpointer: object | None = None,
     session_lock: asyncio.Lock | None = None,
     clarification_candidates: RunClarificationCandidates | None = None,
-    run_unit_of_work: PlatformUnitOfWork | None = None,
+    run_unit_of_work: RunUnitOfWork | None = None,
 ) -> DayboardAgentFactory:
     def create_agent(
         context: UserContext,
@@ -77,7 +77,6 @@ def build_run_execution_scope(
     budget_guard: ProviderBudgetGuard | None = None,
     provider_usage: ProviderUsageSettlementPort | None = None,
     checkpointer: object | None = None,
-    runtime_event_uow_factory: PlatformUnitOfWorkFactory | None = None,
     executor_factory: RunExecutorFactory = RunExecutor,
 ) -> RunExecutionScope:
     resolved_settings = settings or get_settings()
@@ -90,9 +89,7 @@ def build_run_execution_scope(
         runs=platform.runs,
         budget_guard=budget_guard or ProviderBudgetGuard(resolved_settings),
         provider_usage=provider_usage or build_provider_usage_settlement(),
-        runtime_event_uow_factory=(
-            runtime_event_uow_factory or build_platform_unit_of_work_factory()
-        ),
+        open_event_service=open_runtime_event_service,
         agent_factory=build_dayboard_agent_factory(
             resolved_settings,
             session,

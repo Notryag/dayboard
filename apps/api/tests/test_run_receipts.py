@@ -37,12 +37,12 @@ async def test_write_receipt_and_card_are_durable_before_stream_and_replay_is_on
     first = await tool.ainvoke({"title": "整理资料"})
     second = await tool.ainvoke({"title": "整理资料"})
     assert first == second
-    receipts = await load_run_receipts(platform.unit_of_work, user_context, run.id)
+    receipts = await load_run_receipts(platform.unit_of_work.events, user_context, run.id)
     assert len(receipts) == 1
     assert receipts[0].part.item.value.title == "整理资料"
     async with SessionLocal() as other:
         stored = build_platform_services(other)
-        receipts = await load_run_receipts(stored.unit_of_work, user_context, run.id)
+        receipts = await load_run_receipts(stored.unit_of_work.events, user_context, run.id)
         message = await stored.conversations.get_assistant_message_for_run(user_context, run.id)
         assert len(receipts) == 1
         assert (
@@ -70,7 +70,7 @@ async def test_receipt_failure_rolls_back_the_business_write(
     with pytest.raises(RuntimeError, match="receipt unavailable"):
         await tool.ainvoke({"title": "不能留下孤立任务"})
     assert list(await db_session.scalars(select(TaskItemRow))) == []
-    assert await load_run_receipts(platform.unit_of_work, user_context, run.id) == []
+    assert await load_run_receipts(platform.unit_of_work.events, user_context, run.id) == []
 
 
 async def test_concurrent_retries_commit_only_one_receipt(db_session, user_context):
@@ -90,7 +90,7 @@ async def test_concurrent_retries_commit_only_one_receipt(db_session, user_conte
 
     first, second = await asyncio.gather(write(), write())
     assert first == second
-    assert len(await load_run_receipts(platform.unit_of_work, user_context, run.id)) == 1
+    assert len(await load_run_receipts(platform.unit_of_work.events, user_context, run.id)) == 1
     assert len(list(await db_session.scalars(select(TaskItemRow)))) == 1
 
 
@@ -224,7 +224,7 @@ async def test_cancellation_waits_for_atomic_write_and_receipt(
         await asyncio.gather(
             *(task for task in [writing, cancelling] if task), return_exceptions=True
         )
-    receipts = await load_run_receipts(platform.unit_of_work, user_context, run.id)
+    receipts = await load_run_receipts(platform.unit_of_work.events, user_context, run.id)
     assert len(receipts) == 1
     events = await platform.runs.list_events(user_context, run.id)
     assert sum(event.event_type == RECEIPT_EVENT for event in events) == 1

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -26,5 +25,3 @@ class IdempotencyStore(Protocol):
         request_hash: str,
         run_id: UUID,
     ) -> IdempotencyClaim: ...
-
-    async def delete_created_before(self, cutoff: datetime) -> int: ...

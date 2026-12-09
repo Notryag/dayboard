@@ -162,20 +162,6 @@ class MemoryRunEventStore:
         ]
 
 
-class MemoryRunUnitOfWork:
-    def __init__(self) -> None:
-        self.runs = MemoryRunStore()
-        self.events = MemoryRunEventStore()
-        self.commits = 0
-        self.rollbacks = 0
-
-    async def commit(self) -> None:
-        self.commits += 1
-
-    async def rollback(self) -> None:
-        self.rollbacks += 1
-
-
 def test_run_lifecycle_is_storage_independent() -> None:
     async def scenario() -> None:
         context = UserContext(
@@ -183,8 +169,7 @@ def test_run_lifecycle_is_storage_independent() -> None:
             timezone="Asia/Shanghai",
             locale="zh-CN",
         )
-        unit_of_work = MemoryRunUnitOfWork()
-        service = AgentRunService(unit_of_work)
+        service = AgentRunService(MemoryRunStore(), MemoryRunEventStore())
 
         run = await service.create_run(
             context,
@@ -214,8 +199,7 @@ def test_failed_run_records_platform_owned_extension() -> None:
             timezone="Asia/Shanghai",
             locale="zh-CN",
         )
-        unit_of_work = MemoryRunUnitOfWork()
-        service = AgentRunService(unit_of_work)
+        service = AgentRunService(MemoryRunStore(), MemoryRunEventStore())
         run = await service.create_run(
             context,
             thread_id=uuid4(),

@@ -16,7 +16,7 @@ from dayboard.db.run_repositories import (
 )
 
 
-class SqlAlchemyPlatformUnitOfWork:
+class SqlAlchemyRunUnitOfWork:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.threads: ConversationThreadStore = ConversationThreadRepository(session)

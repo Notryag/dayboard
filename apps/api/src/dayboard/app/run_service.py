@@ -11,14 +11,13 @@ from dayboard.domain.events import (
 )
 from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
-from dayboard.app.run_unit_of_work import RunUnitOfWork
+from dayboard.app.run_ports import RunEventStore, RunStore
 
 
 class AgentRunService:
-    def __init__(self, unit_of_work: RunUnitOfWork) -> None:
-        self.unit_of_work = unit_of_work
-        self.runs = unit_of_work.runs
-        self.events = unit_of_work.events
+    def __init__(self, runs: RunStore, events: RunEventStore) -> None:
+        self.runs = runs
+        self.events = events
 
     async def create_run(
         self,

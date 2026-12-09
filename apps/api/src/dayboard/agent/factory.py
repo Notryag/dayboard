@@ -21,7 +21,7 @@ from dayboard.agent.prompts import (
 from dayboard.agent.tools import build_scheduling_tools
 from dayboard.config import Settings, get_settings
 from dayboard.domain.identity import UserContext
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 
 
 TRUSTED_TOOL_CONTEXT_FIELDS = frozenset(
@@ -104,7 +104,7 @@ def build_dayboard_agent(
     checkpointer=None,
     compaction_hooks: list[CompactionHook] | None = None,
     clarification_candidates: RunClarificationCandidates | None = None,
-    run_unit_of_work: PlatformUnitOfWork | None = None,
+    run_unit_of_work: RunUnitOfWork | None = None,
 ):
     resolved_settings = settings or get_settings()
     resolved_tools = tools

@@ -12,14 +12,12 @@ from north.runtime import RedisStreamBridge
 import structlog
 
 from dayboard.composition.reminders import build_reminder_service
-from dayboard.composition.platform import (
-    build_idempotency_service,
-    build_platform_services,
-)
+from dayboard.composition.platform import build_conversation_service, build_run_service
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.app.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 from dayboard.config import get_settings
 from dayboard.domain.identity import UserContext
+from dayboard.db.run_repositories import PostgresIdempotencyStore
 from dayboard.db.session import SessionLocal
 
 logger = structlog.get_logger(__name__)
@@ -73,12 +71,11 @@ async def recover_stale_command_runs(ctx: dict[str, Any]) -> None:
     now = datetime.now(UTC)
     running_cutoff = now - timedelta(seconds=settings.stale_run_seconds)
     queued_cutoff = now - timedelta(seconds=settings.queued_run_timeout_seconds)
-    async with SessionLocal() as session:
-        platform = build_platform_services(session)
-        service = platform.runs
+    async with SessionLocal.begin() as session:
+        service = build_run_service(session)
         recovered_running = await recover_stale_running_runs(
             service,
-            conversations=platform.conversations,
+            conversations=build_conversation_service(session),
             updated_before=running_cutoff,
             timezone=settings.default_timezone,
             locale=settings.default_locale,
@@ -89,7 +86,6 @@ async def recover_stale_command_runs(ctx: dict[str, Any]) -> None:
             timezone=settings.default_timezone,
             locale=settings.default_locale,
         )
-        await platform.unit_of_work.commit()
     if recovered_running or recovered_queued:
         logger.warning(
             "dayboard.worker.stale_runs_recovered",
@@ -102,8 +98,8 @@ async def recover_stale_command_runs(ctx: dict[str, Any]) -> None:
 async def cleanup_expired_idempotency_keys(ctx: dict[str, Any]) -> None:
     del ctx
     cutoff = datetime.now(UTC) - timedelta(seconds=settings.idempotency_retention_seconds)
-    async with SessionLocal() as session:
-        deleted = await build_idempotency_service(session).delete_created_before(cutoff)
+    async with SessionLocal.begin() as session:
+        deleted = await PostgresIdempotencyStore(session).delete_created_before(cutoff)
     if deleted:
         logger.info("dayboard.worker.idempotency_keys_deleted", count=deleted)
 

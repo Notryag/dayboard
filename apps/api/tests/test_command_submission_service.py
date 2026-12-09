@@ -130,7 +130,6 @@ def _unit_of_work():
         idempotency=SimpleNamespace(
             get=AsyncMock(),
             claim=AsyncMock(),
-            delete_created_before=AsyncMock(),
         ),
         commit=AsyncMock(),
         rollback=AsyncMock(),

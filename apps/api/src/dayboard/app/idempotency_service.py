@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from hashlib import sha256
 from uuid import UUID
 
 from dayboard.domain.errors import IdempotencyConflictError
 from dayboard.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from dayboard.domain.identity import UserContext
-from dayboard.app.run_unit_of_work import IdempotencyUnitOfWork
+from dayboard.app.idempotency_ports import IdempotencyStore
 
 
 class IdempotencyService:
-    def __init__(self, unit_of_work: IdempotencyUnitOfWork) -> None:
-        self.unit_of_work = unit_of_work
-        self.store = unit_of_work.idempotency
+    def __init__(self, store: IdempotencyStore) -> None:
+        self.store = store
 
     @staticmethod
     def request_hash(request_identity: str) -> str:
@@ -57,12 +55,3 @@ class IdempotencyService:
                 "Idempotency-Key was already used for a different request"
             )
         return claim
-
-    async def delete_created_before(self, cutoff: datetime) -> int:
-        try:
-            deleted = await self.store.delete_created_before(cutoff)
-            await self.unit_of_work.commit()
-            return deleted
-        except BaseException:
-            await self.unit_of_work.rollback()
-            raise

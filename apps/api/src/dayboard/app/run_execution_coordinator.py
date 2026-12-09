@@ -16,7 +16,7 @@ from dayboard.domain.execution import (
 from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRunStatus
 from dayboard.app.execution_ports import RunExecutionDriver
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 
 
 TERMINAL_RUN_STATUSES = frozenset(
@@ -30,9 +30,9 @@ TERMINAL_RUN_STATUSES = frozenset(
 
 
 class RunExecutionCoordinator:
-    def __init__(self, unit_of_work: PlatformUnitOfWork) -> None:
+    def __init__(self, unit_of_work: RunUnitOfWork) -> None:
         self.unit_of_work = unit_of_work
-        self.runs = AgentRunService(unit_of_work)
+        self.runs = AgentRunService(unit_of_work.runs, unit_of_work.events)
         self.conversations = ConversationService(
             threads=unit_of_work.threads,
             events=unit_of_work.events,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -25,7 +26,7 @@ from dayboard.app.run_service import AgentRunService
 from dayboard.domain.execution import RunExecutionFailure, RunExecutionOutcomeKind
 from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRun, AgentRunStatus
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork, PlatformUnitOfWorkFactory
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 from dayboard.app.execution_ports import RunCompletionCallback, RunFailureCallback
 from dayboard.agent.budget import ProviderBudgetEstimate, ProviderBudgetGuard, RunModelBudget
 from dayboard.agent.clarification_candidates import RunClarificationCandidates
@@ -74,12 +75,12 @@ class DayboardRunExecutionDriver:
     def __init__(
         self,
         *,
-        unit_of_work: PlatformUnitOfWork,
+        unit_of_work: RunUnitOfWork,
         conversations: ConversationService,
         runs: AgentRunService,
         budget_guard: ProviderBudgetGuard,
         provider_usage: ProviderUsageSettlementPort,
-        runtime_event_uow_factory: PlatformUnitOfWorkFactory,
+        open_event_service: Callable[[], AbstractAsyncContextManager[AgentRunService]],
         agent_factory: DayboardAgentFactory,
         model_name: str,
         stream_bridge: StreamBridge,
@@ -92,7 +93,7 @@ class DayboardRunExecutionDriver:
         self.runs = runs
         self.budget_guard = budget_guard
         self.provider_usage = provider_usage
-        self.runtime_event_uow_factory = runtime_event_uow_factory
+        self.open_event_service = open_event_service
         self.agent_factory = agent_factory
         self.model_name = model_name
         self.stream_bridge = stream_bridge
@@ -124,25 +125,19 @@ class DayboardRunExecutionDriver:
             if projected is None:
                 return
             async with runtime_event_lock:
-                async with self.runtime_event_uow_factory() as event_unit_of_work:
-                    event_runs = AgentRunService(event_unit_of_work)
-                    try:
-                        latest = await event_runs.get_run(context, run.id)
-                        if latest is None or latest.status != AgentRunStatus.running:
-                            raise asyncio.CancelledError()
-                        await event_runs.append_progress(
-                            context,
-                            run.thread_id,
-                            run.id,
-                            event_type=projected.event_type,
-                            content=projected.content,
-                            extension=projected.extension,
-                            category=projected.category,
-                        )
-                        await event_unit_of_work.commit()
-                    except BaseException:
-                        await event_unit_of_work.rollback()
-                        raise
+                async with self.open_event_service() as event_runs:
+                    latest = await event_runs.get_run(context, run.id)
+                    if latest is None or latest.status != AgentRunStatus.running:
+                        raise asyncio.CancelledError()
+                    await event_runs.append_progress(
+                        context,
+                        run.thread_id,
+                        run.id,
+                        event_type=projected.event_type,
+                        content=projected.content,
+                        extension=projected.extension,
+                        category=projected.category,
+                    )
             if projected.event_type in USER_VISIBLE_RUNTIME_EVENTS:
                 data: dict[str, Any] = {"content": projected.content}
                 activity = public_runtime_activity(projected)
@@ -338,7 +333,7 @@ class DayboardRunExecutionDriver:
         return project_run_failure(exc, presentation_parts=self.presentation_parts)
 
     async def _restore_receipts(self, context: UserContext, run_id: UUID) -> None:
-        receipts = await load_run_receipts(self.unit_of_work, context, run_id)
+        receipts = await load_run_receipts(self.unit_of_work.events, context, run_id)
         self.presentation_parts[:] = merge_receipt_parts(self.presentation_parts, receipts)
 
     def _check_budget(

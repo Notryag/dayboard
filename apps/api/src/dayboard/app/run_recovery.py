@@ -38,7 +38,7 @@ async def recover_stale_running_runs(
             or latest.updated_at >= updated_before
         ):
             continue
-        receipts = await load_run_receipts(service.unit_of_work, context, run.id)
+        receipts = await load_run_receipts(service.events, context, run.id)
         message = (
             "执行已中断，部分操作已完成，请查看结果，仅继续未完成的操作，避免重复提交。"
             if receipts

@@ -263,7 +263,7 @@ class MemoryStateStore:
         return self.record
 
 
-class MemoryPlatformUnitOfWork:
+class MemoryRunUnitOfWork:
     def __init__(self, context: UserContext, *, status: AgentRunStatus) -> None:
         now = datetime.now(UTC)
         thread = ConversationThread(
@@ -355,7 +355,7 @@ def build_context() -> UserContext:
 def test_completed_run_and_assistant_message_share_terminal_commit() -> None:
     async def scenario() -> None:
         context = build_context()
-        unit_of_work = MemoryPlatformUnitOfWork(context, status=AgentRunStatus.queued)
+        unit_of_work = MemoryRunUnitOfWork(context, status=AgentRunStatus.queued)
         presentation = PresentationEnvelope(
             kind="example.results",
             schema_version=1,
@@ -405,7 +405,7 @@ def test_completed_run_and_assistant_message_share_terminal_commit() -> None:
 def test_interaction_outcome_persists_versioned_platform_event() -> None:
     async def scenario() -> None:
         context = build_context()
-        unit_of_work = MemoryPlatformUnitOfWork(context, status=AgentRunStatus.running)
+        unit_of_work = MemoryRunUnitOfWork(context, status=AgentRunStatus.running)
         interaction = PendingInteraction(
             interaction_type="example.choice",
             schema_version=1,
@@ -451,7 +451,7 @@ def test_interaction_outcome_persists_versioned_platform_event() -> None:
 def test_driver_failure_persists_terminal_failure_before_propagating() -> None:
     async def scenario() -> None:
         context = build_context()
-        unit_of_work = MemoryPlatformUnitOfWork(context, status=AgentRunStatus.running)
+        unit_of_work = MemoryRunUnitOfWork(context, status=AgentRunStatus.running)
 
         async def fail(run, on_completed, on_failed) -> None:
             del run, on_completed
@@ -488,7 +488,7 @@ def test_driver_failure_persists_terminal_failure_before_propagating() -> None:
 def test_driver_returning_without_terminal_callback_is_failed() -> None:
     async def scenario() -> None:
         context = build_context()
-        unit_of_work = MemoryPlatformUnitOfWork(context, status=AgentRunStatus.running)
+        unit_of_work = MemoryRunUnitOfWork(context, status=AgentRunStatus.running)
 
         async def return_early(run, on_completed, on_failed) -> None:
             del run, on_completed, on_failed
@@ -516,7 +516,7 @@ def test_driver_returning_without_terminal_callback_is_failed() -> None:
 def test_terminal_race_does_not_overwrite_cancelled_run() -> None:
     async def scenario() -> None:
         context = build_context()
-        unit_of_work = MemoryPlatformUnitOfWork(context, status=AgentRunStatus.running)
+        unit_of_work = MemoryRunUnitOfWork(context, status=AgentRunStatus.running)
 
         async def complete_after_cancellation(run, on_completed, on_failed) -> None:
             del run, on_failed

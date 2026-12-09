@@ -24,7 +24,6 @@ from dayboard.app.conversation_presentations import (
 )
 from dayboard.composition.platform import (
     build_conversation_service,
-    build_platform_services,
     build_run_service,
 )
 from dayboard.db.session import get_session
@@ -103,8 +102,7 @@ async def cancel_run(
     session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> AgentRun:
-    platform = build_platform_services(session)
-    service = platform.runs
+    service = build_run_service(session)
     run = await service.get_run_for_update(user_context, run_id)
     if run is None:
         raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
@@ -115,7 +113,7 @@ async def cancel_run(
     )
     parts: list[dict] = []
     if transitioned:
-        conversations = platform.conversations
+        conversations = build_conversation_service(session)
         existing_message = await conversations.get_assistant_message_for_run(user_context, run.id)
         parts = dayboard_presentation_parts(
             existing_message.presentation if existing_message is not None else None
@@ -127,7 +125,7 @@ async def cancel_run(
             content="请求已取消",
             presentation=build_dayboard_presentation(parts),
         )
-    await platform.unit_of_work.commit()
+    await session.commit()
     if transitioned:
         try:
             await stream_bridge.publish(

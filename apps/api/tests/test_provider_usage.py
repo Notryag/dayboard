@@ -548,7 +548,7 @@ async def test_duplicate_settlement_reconciles_budget_only_once(
         runs=SimpleNamespace(),
         budget_guard=budget_guard,
         provider_usage=provider_usage,
-        runtime_event_uow_factory=lambda: None,
+        open_event_service=lambda: None,
         agent_factory=lambda context, run_id, compaction_hooks: object(),
         model_name="openai:gpt-test",
         stream_bridge=MemoryStreamBridge(),

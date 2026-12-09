@@ -10,7 +10,8 @@ from dayboard.app.conversation_service import ConversationService
 from dayboard.domain.events import EventExtensionEnvelope
 from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRun, AgentRunEventCategory
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork, RunUnitOfWork
+from dayboard.app.run_ports import RunEventStore
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 from dayboard.app.conversation_presentations import (
     ScheduleResultPart,
     build_dayboard_presentation,
@@ -29,12 +30,12 @@ class ScheduleReceipt(BaseModel):
 
 
 async def load_run_receipts(
-    unit_of_work: RunUnitOfWork,
+    events: RunEventStore,
     context: UserContext,
     run_id: UUID,
 ) -> list[ScheduleReceipt]:
     receipts = []
-    for event in await unit_of_work.events.list_for_run(context, run_id):
+    for event in await events.list_for_run(context, run_id):
         extension = event.extension
         if (
             event.event_type == RECEIPT_EVENT
@@ -55,7 +56,7 @@ def merge_receipt_parts(existing: list[dict], receipts: list[ScheduleReceipt]) -
 
 
 async def save_run_receipt(
-    unit_of_work: PlatformUnitOfWork,
+    unit_of_work: RunUnitOfWork,
     context: UserContext,
     run: AgentRun,
     receipt: ScheduleReceipt,

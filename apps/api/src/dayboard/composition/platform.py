@@ -1,57 +1,36 @@
 """Wire Dayboard conversation, command submission and Run services."""
 
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.app.command_submission_service import CommandSubmissionService
 from dayboard.app.conversation_service import ConversationService
-from dayboard.app.idempotency_service import IdempotencyService
 from dayboard.app.run_execution_coordinator import RunExecutionCoordinator
 from dayboard.app.run_service import AgentRunService
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork, PlatformUnitOfWorkFactory
 
 from dayboard.db.conversation_repositories import (
     ConversationStateRepository,
     ConversationThreadRepository,
 )
-from dayboard.db.platform_uow import SqlAlchemyPlatformUnitOfWork
-from dayboard.db.run_repositories import AgentRunEventRepository
+from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
+from dayboard.db.run_repositories import AgentRunEventRepository, AgentRunRepository
 from dayboard.db.session import SessionLocal
-
-
-SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
 @dataclass(frozen=True, slots=True)
 class PlatformServiceScope:
-    unit_of_work: SqlAlchemyPlatformUnitOfWork
+    unit_of_work: SqlAlchemyRunUnitOfWork
     conversations: ConversationService
     runs: AgentRunService
     submissions: CommandSubmissionService
-    idempotency: IdempotencyService
     execution: RunExecutionCoordinator
 
 
-def build_platform_unit_of_work(session: AsyncSession) -> SqlAlchemyPlatformUnitOfWork:
-    return SqlAlchemyPlatformUnitOfWork(session)
-
-
-def build_platform_unit_of_work_factory(
-    session_factory: SessionFactory = SessionLocal,
-) -> PlatformUnitOfWorkFactory:
-    @asynccontextmanager
-    async def create_unit_of_work() -> AsyncIterator[PlatformUnitOfWork]:
-        async with session_factory() as session:
-            yield build_platform_unit_of_work(session)
-
-    return create_unit_of_work
-
-
 def build_platform_services(session: AsyncSession) -> PlatformServiceScope:
-    unit_of_work = build_platform_unit_of_work(session)
+    unit_of_work = SqlAlchemyRunUnitOfWork(session)
     return PlatformServiceScope(
         unit_of_work=unit_of_work,
         conversations=ConversationService(
@@ -59,9 +38,8 @@ def build_platform_services(session: AsyncSession) -> PlatformServiceScope:
             events=unit_of_work.events,
             states=unit_of_work.states,
         ),
-        runs=AgentRunService(unit_of_work),
+        runs=AgentRunService(unit_of_work.runs, unit_of_work.events),
         submissions=CommandSubmissionService(unit_of_work),
-        idempotency=IdempotencyService(unit_of_work),
         execution=RunExecutionCoordinator(unit_of_work),
     )
 
@@ -75,8 +53,10 @@ def build_conversation_service(session: AsyncSession) -> ConversationService:
 
 
 def build_run_service(session: AsyncSession) -> AgentRunService:
-    return AgentRunService(build_platform_unit_of_work(session))
+    return AgentRunService(AgentRunRepository(session), AgentRunEventRepository(session))
 
 
-def build_idempotency_service(session: AsyncSession) -> IdempotencyService:
-    return IdempotencyService(build_platform_unit_of_work(session))
+@asynccontextmanager
+async def open_runtime_event_service() -> AsyncIterator[AgentRunService]:
+    async with SessionLocal.begin() as session:
+        yield build_run_service(session)

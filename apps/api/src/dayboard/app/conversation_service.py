@@ -58,13 +58,6 @@ class ConversationService:
             raise ConversationNotFoundError("Conversation thread not found")
         return thread
 
-    async def get_thread(
-        self,
-        context: UserContext,
-        thread_id: UUID,
-    ) -> ConversationThread | None:
-        return await self.threads.get(context, thread_id)
-
     async def require_active_thread(
         self,
         context: UserContext,

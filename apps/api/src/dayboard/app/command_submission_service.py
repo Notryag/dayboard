@@ -11,21 +11,21 @@ from dayboard.domain.commands import CommandSubmission
 from dayboard.domain.conversations import ConversationRole
 from dayboard.domain.errors import IdempotencyTargetNotFoundError
 from dayboard.domain.identity import UserContext
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 
 
 class CommandSubmissionService:
     """Create an idempotent Run and its durable conversation input atomically."""
 
-    def __init__(self, unit_of_work: PlatformUnitOfWork) -> None:
+    def __init__(self, unit_of_work: RunUnitOfWork) -> None:
         self.unit_of_work = unit_of_work
         self.conversations = ConversationService(
             threads=unit_of_work.threads,
             events=unit_of_work.events,
             states=unit_of_work.states,
         )
-        self.runs = AgentRunService(unit_of_work)
-        self.idempotency = IdempotencyService(unit_of_work)
+        self.runs = AgentRunService(unit_of_work.runs, unit_of_work.events)
+        self.idempotency = IdempotencyService(unit_of_work.idempotency)
 
     async def find_existing(
         self,

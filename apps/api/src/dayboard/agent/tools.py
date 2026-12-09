@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRunStatus
-from dayboard.app.run_unit_of_work import PlatformUnitOfWork
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 from dayboard.app.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
 from dayboard.app.conversation_presentations import ScheduleResultPart
 from dayboard.composition.scheduling import build_scheduling_services
@@ -258,7 +258,7 @@ def build_scheduling_tools(
     run_id: UUID | None,
     session_lock: asyncio.Lock | None = None,
     clarification_candidates: RunClarificationCandidates | None = None,
-    run_unit_of_work: PlatformUnitOfWork | None = None,
+    run_unit_of_work: RunUnitOfWork | None = None,
 ) -> list[StructuredTool]:
     """Build agent-safe scheduling tools with trusted context injected.
 
@@ -283,7 +283,7 @@ def build_scheduling_tools(
                         receipt_key = _create_operation_key(
                             function.__name__, write_schema.model_validate(kwargs)
                         )
-                        for receipt in await load_run_receipts(run_unit_of_work, context, run_id):
+                        for receipt in await load_run_receipts(run_unit_of_work.events, context, run_id):
                             if receipt.operation_key == receipt_key:
                                 await scheduling_scope.unit_of_work.commit()
                                 part = receipt.part

@@ -127,7 +127,7 @@ async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
         runs=SimpleNamespace(),
         budget_guard=guard,
         provider_usage=SimpleNamespace(),
-        runtime_event_uow_factory=lambda: None,
+        open_event_service=lambda: None,
         agent_factory=agent_factory,
         model_name="openai:test",
         stream_bridge=MemoryStreamBridge(),

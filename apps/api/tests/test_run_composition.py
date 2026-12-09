@@ -1,39 +1,29 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4
 
 from north.runtime import MemoryStreamBridge
 
-from dayboard.composition.platform import build_platform_unit_of_work_factory
+from dayboard.composition.platform import open_runtime_event_service
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.config import Settings
 from dayboard.domain.identity import UserContext
 
 
-class FakeSessionContext:
-    def __init__(self, session: object) -> None:
-        self.session = session
-
-    async def __aenter__(self) -> object:
-        return self.session
-
-    async def __aexit__(self, exc_type, exc, traceback) -> bool:
-        del exc_type, exc, traceback
-        return False
-
-
-async def test_platform_unit_of_work_factory_opens_a_fresh_session_each_time() -> None:
+async def test_runtime_events_open_a_fresh_transaction_each_time(monkeypatch) -> None:
     sessions: list[object] = []
 
-    def session_factory() -> FakeSessionContext:
+    @asynccontextmanager
+    async def begin():
         session = SimpleNamespace()
         sessions.append(session)
-        return FakeSessionContext(session)
+        yield session
 
-    factory = build_platform_unit_of_work_factory(session_factory)
-    async with factory() as first:
-        async with factory() as second:
+    monkeypatch.setattr("dayboard.composition.platform.SessionLocal.begin", begin)
+    async with open_runtime_event_service() as first:
+        async with open_runtime_event_service() as second:
             assert first is not second
 
     assert len(sessions) == 2
