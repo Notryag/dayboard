@@ -89,12 +89,3 @@ class ReminderSourceStore(Protocol):
         self,
         deliveries: Sequence[ReminderDelivery],
     ) -> Sequence[ReminderSourceSnapshot]: ...
-
-
-class ReminderUnitOfWork(Protocol):
-    deliveries: ReminderDeliveryStore
-    sources: ReminderSourceStore
-
-    async def commit(self) -> None: ...
-
-    async def rollback(self) -> None: ...

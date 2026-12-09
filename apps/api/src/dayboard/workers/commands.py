@@ -11,7 +11,7 @@ from north import CheckpointerConfig, make_checkpointer
 from north.runtime import RedisStreamBridge
 import structlog
 
-from dayboard.composition.reminders import build_reminder_services
+from dayboard.composition.reminders import build_reminder_service
 from dayboard.composition.platform import (
     build_idempotency_service,
     build_platform_services,
@@ -110,10 +110,8 @@ async def cleanup_expired_idempotency_keys(ctx: dict[str, Any]) -> None:
 
 async def deliver_due_reminders(ctx: dict[str, Any]) -> None:
     del ctx
-    async with SessionLocal() as session:
-        scope = build_reminder_services(session)
-        result = await scope.reminders.process_due_in_app()
-        await scope.unit_of_work.commit()
+    async with SessionLocal.begin() as session:
+        result = await build_reminder_service(session).process_due_in_app()
     if result.delivered_ids or result.expired_ids or result.cancelled_ids:
         logger.info(
             "dayboard.worker.reminders_processed",

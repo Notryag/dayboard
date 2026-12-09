@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dayboard.composition.reminders import build_reminder_services
+from dayboard.composition.reminders import build_reminder_service
 from dayboard.composition.scheduling import build_scheduling_service
 from dayboard.app.reminders import (
     DeliveryDisposition,
@@ -134,7 +134,7 @@ async def test_calendar_reminder_reschedule_replaces_pending_delivery(
         ),
     )
 
-    before = await build_reminder_services(db_session).reminders.list_for_user(user_context)
+    before = await build_reminder_service(db_session).list_for_user(user_context)
     assert len(before) == 1
     assert before[0].scheduled_for == start - timedelta(minutes=30)
     assert before[0].status == ReminderDeliveryStatus.pending
@@ -153,7 +153,7 @@ async def test_calendar_reminder_reschedule_replaces_pending_delivery(
     )
     assert moved is not None
 
-    after = await build_reminder_services(db_session).reminders.list_for_user(user_context)
+    after = await build_reminder_service(db_session).list_for_user(user_context)
     assert [delivery.status for delivery in after].count(ReminderDeliveryStatus.cancelled) == 1
     pending = [delivery for delivery in after if delivery.status == ReminderDeliveryStatus.pending]
     assert len(pending) == 1
@@ -195,7 +195,7 @@ async def test_calendar_reschedule_cancels_retryable_failed_delivery(
     )
     assert moved is not None
 
-    deliveries = await build_reminder_services(db_session).reminders.list_for_user(user_context)
+    deliveries = await build_reminder_service(db_session).list_for_user(user_context)
     assert {item.status for item in deliveries} == {
         ReminderDeliveryStatus.cancelled,
         ReminderDeliveryStatus.pending,
@@ -230,7 +230,7 @@ async def test_task_completion_cancels_pending_reminder(
         expected_row_version=task.row_version,
     )
     assert completed is not None
-    deliveries = await build_reminder_services(db_session).reminders.list_for_user(user_context)
+    deliveries = await build_reminder_service(db_session).list_for_user(user_context)
     assert [delivery.status for delivery in deliveries] == [ReminderDeliveryStatus.cancelled]
 
 
@@ -250,7 +250,7 @@ async def test_due_in_app_reminder_is_delivered_once_and_user_scoped(
         ),
     )
 
-    reminders = build_reminder_services(db_session).reminders
+    reminders = build_reminder_service(db_session)
     first = await reminders.process_due_in_app()
     second = await reminders.process_due_in_app()
     assert len(first.delivered_ids) == 1
@@ -286,7 +286,7 @@ async def test_zero_offset_reminder_is_scheduled_at_calendar_start(
         ),
     )
 
-    deliveries = await build_reminder_services(db_session).reminders.list_for_user(user_context)
+    deliveries = await build_reminder_service(db_session).list_for_user(user_context)
     assert len(deliveries) == 1
     assert deliveries[0].scheduled_for == start
     assert deliveries[0].status == ReminderDeliveryStatus.pending
@@ -306,9 +306,9 @@ async def test_zero_offset_reminder_is_delivered_within_worker_grace(
             reminder=Reminder(offset="PT0M"),
         ),
     )
-    scope = build_reminder_services(db_session)
     reminders = ReminderService(
-        scope.unit_of_work,
+        ReminderDeliveryRepository(db_session),
+        ReminderSourceRepository(db_session),
         clock=lambda: start + timedelta(seconds=15),
     )
 
@@ -332,7 +332,7 @@ async def test_past_calendar_entry_does_not_enqueue_a_late_reminder(
         ),
     )
 
-    assert await build_reminder_services(db_session).reminders.list_for_user(user_context) == []
+    assert await build_reminder_service(db_session).list_for_user(user_context) == []
 
 
 async def test_calendar_entry_within_delivery_grace_enqueues_and_delivers_reminder(
@@ -349,7 +349,7 @@ async def test_calendar_entry_within_delivery_grace_enqueues_and_delivers_remind
         ),
     )
 
-    reminders = build_reminder_services(db_session).reminders
+    reminders = build_reminder_service(db_session)
     result = await reminders.process_due_in_app()
     assert len(result.delivered_ids) == 1
 
@@ -369,7 +369,7 @@ async def test_future_calendar_entry_with_missed_offset_reminds_immediately(
         ),
     )
 
-    delivered = await build_reminder_services(db_session).reminders.process_due_in_app()
+    delivered = await build_reminder_service(db_session).process_due_in_app()
     assert len(delivered.delivered_ids) == 1
 
 
@@ -388,9 +388,9 @@ async def test_worker_recovery_expires_reminder_after_calendar_start(
             reminder=Reminder(offset="PT2H"),
         ),
     )
-    scope = build_reminder_services(db_session)
     reminders = ReminderService(
-        scope.unit_of_work,
+        ReminderDeliveryRepository(db_session),
+        ReminderSourceRepository(db_session),
         clock=lambda: start + CALENDAR_REMINDER_DELIVERY_GRACE + timedelta(seconds=1),
     )
 
@@ -416,7 +416,7 @@ async def test_reminder_inbox_uses_current_source_time_and_hides_pending_queue(
             reminder=Reminder(offset="PT10M"),
         ),
     )
-    await build_reminder_services(db_session).reminders.process_due_in_app()
+    await build_reminder_service(db_session).process_due_in_app()
 
     moved_start = start + timedelta(days=1)
     moved = await scheduling.reschedule_calendar_entry(
@@ -437,7 +437,7 @@ async def test_reminder_inbox_uses_current_source_time_and_hides_pending_queue(
     row.title = "改名后的提醒"
     await db_session.commit()
 
-    reminders = build_reminder_services(db_session).reminders
+    reminders = build_reminder_service(db_session)
     queue = await reminders.list_for_user(user_context)
     inbox = await reminders.list_inbox(user_context)
     assert {item.status for item in queue} == {
@@ -467,13 +467,13 @@ async def test_reminder_inbox_marks_deleted_source_unavailable(
             reminder=Reminder(offset="PT10M"),
         ),
     )
-    await build_reminder_services(db_session).reminders.process_due_in_app()
+    await build_reminder_service(db_session).process_due_in_app()
     row = await db_session.get(CalendarEntryRow, entry.id)
     assert row is not None
     await db_session.delete(row)
     await db_session.commit()
 
-    inbox = await build_reminder_services(db_session).reminders.list_inbox(user_context)
+    inbox = await build_reminder_service(db_session).list_inbox(user_context)
     assert len(inbox) == 1
     assert inbox[0].source_status == ReminderSourceStatus.deleted
 
@@ -493,7 +493,7 @@ async def test_reminder_inbox_distinguishes_cancelled_source_from_deleted_source
             reminder=Reminder(offset="PT10M"),
         ),
     )
-    await build_reminder_services(db_session).reminders.process_due_in_app()
+    await build_reminder_service(db_session).process_due_in_app()
     cancelled = await scheduling.cancel_calendar_entry_from_ui(
         user_context,
         entry_id=entry.id,
@@ -501,7 +501,7 @@ async def test_reminder_inbox_distinguishes_cancelled_source_from_deleted_source
     )
     assert cancelled is not None
 
-    inbox = await build_reminder_services(db_session).reminders.list_inbox(user_context)
+    inbox = await build_reminder_service(db_session).list_inbox(user_context)
     assert len(inbox) == 1
     assert inbox[0].source_status == ReminderSourceStatus.cancelled
     assert inbox[0].source_title == "主动取消"
@@ -522,7 +522,7 @@ async def test_reminder_inbox_api_marks_read_retries_failure_and_isolates_user(
             reminder=Reminder(offset="PT10M"),
         ),
     )
-    await build_reminder_services(db_session).reminders.process_due_in_app()
+    await build_reminder_service(db_session).process_due_in_app()
 
     foreign_context = UserContext(
         user_id=uuid4(),
@@ -545,7 +545,7 @@ async def test_reminder_inbox_api_marks_read_retries_failure_and_isolates_user(
         await ReminderDeliveryRepository(db_session).list_for_user(foreign_context)
     )[0]
     assert await ReminderSourceRepository(db_session).list_for_deliveries([foreign_delivery]) == []
-    foreign_inbox = await build_reminder_services(db_session).reminders.list_inbox(foreign_context)
+    foreign_inbox = await build_reminder_service(db_session).list_inbox(foreign_context)
     assert foreign_inbox[0].source_status is ReminderSourceStatus.deleted
     assert foreign_inbox[0].source_title == "其他租户"
 

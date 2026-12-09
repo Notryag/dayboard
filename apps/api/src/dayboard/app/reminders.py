@@ -7,7 +7,7 @@ from uuid import UUID
 
 from agent_platform.core import UserContext
 
-from dayboard.app.reminder_ports import ReminderUnitOfWork
+from dayboard.app.reminder_ports import ReminderDeliveryStore, ReminderSourceStore
 from dayboard.domain.reminders import (
     CALENDAR_REMINDER_DELIVERY_GRACE,
     ReminderDelivery,
@@ -86,14 +86,14 @@ def delivery_disposition(
 class ReminderService:
     def __init__(
         self,
-        unit_of_work: ReminderUnitOfWork,
+        deliveries: ReminderDeliveryStore,
+        sources: ReminderSourceStore,
         *,
         clock: Callable[[], datetime] = utc_now,
         calendar_delivery_grace: timedelta = CALENDAR_REMINDER_DELIVERY_GRACE,
     ) -> None:
-        self.unit_of_work = unit_of_work
-        self.deliveries = unit_of_work.deliveries
-        self.sources = unit_of_work.sources
+        self.deliveries = deliveries
+        self.sources = sources
         self.clock = clock
         self.calendar_delivery_grace = calendar_delivery_grace
 

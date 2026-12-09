@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agent_platform.core import UserContext
 
 from dayboard.app.reminders import ReminderService
-from dayboard.composition.reminders import build_reminder_services
+from dayboard.composition.reminders import build_reminder_service
 from dayboard.composition.scheduling import build_scheduling_services
 from dayboard.db.models import CalendarEntryRow, ReminderDeliveryRow
 from dayboard.db.reminder_repositories import ReminderDeliveryRepository, ReminderSourceRepository
@@ -74,19 +74,15 @@ async def test_reminder_service_leaves_commit_to_outer_transaction(
     user_context: UserContext,
 ) -> None:
     await _create_due_reminder(db_session, user_context)
-    scope = build_reminder_services(db_session)
-    commit_calls = 0
-
-    async def record_commit() -> None:
-        nonlocal commit_calls
-        commit_calls += 1
-
-    scope.unit_of_work.commit = record_commit  # type: ignore[method-assign]
-    result = await scope.reminders.process_due_in_app()
+    result = await build_reminder_service(db_session).process_due_in_app()
 
     assert len(result.delivered_ids) == 1
-    assert commit_calls == 0
-    await scope.unit_of_work.rollback()
+    delivery_id = result.delivered_ids[0]
+    async with SessionLocal() as reader:
+        row = await reader.get(ReminderDeliveryRow, delivery_id)
+        assert row is not None
+        assert row.status == ReminderDeliveryStatus.pending.value
+    await db_session.rollback()
 
 
 async def test_source_lock_failure_leaves_due_delivery_pending(
@@ -94,13 +90,13 @@ async def test_source_lock_failure_leaves_due_delivery_pending(
     user_context: UserContext,
 ) -> None:
     await _create_due_reminder(db_session, user_context)
-    scope = build_reminder_services(db_session)
-    scope.unit_of_work.sources = FailingReminderSourceStore()  # type: ignore[assignment]
-    service = ReminderService(scope.unit_of_work)
-
     with pytest.raises(ReminderSourceProjectionFailed):
-        await service.process_due_in_app()
-    await scope.unit_of_work.rollback()
+        async with SessionLocal.begin() as session:
+            service = ReminderService(
+                ReminderDeliveryRepository(session),
+                FailingReminderSourceStore(),
+            )
+            await service.process_due_in_app()
 
     row = await db_session.scalar(select(ReminderDeliveryRow))
     assert row is not None
@@ -115,7 +111,7 @@ async def test_concurrent_reschedule_finishes_before_worker_claims_old_reminder(
     entry = await _create_due_reminder(db_session, user_context)
     moved_start = entry.start_time + timedelta(days=1)
 
-    async with SessionLocal() as schedule_session, SessionLocal() as worker_session:
+    async with SessionLocal() as schedule_session:
         moved = await CalendarEntryRepository(schedule_session).reschedule(
             user_context,
             entry_id=entry.id,
@@ -130,17 +126,13 @@ async def test_concurrent_reschedule_finishes_before_worker_claims_old_reminder(
         assert moved is not None
 
         lock_started = asyncio.Event()
-        worker_scope = build_reminder_services(worker_session)
-        worker_scope.unit_of_work.sources = SignalingReminderSourceRepository(
-            worker_session,
-            lock_started,
-        )
-        worker_service = ReminderService(worker_scope.unit_of_work)
-
         async def process_due():
-            result = await worker_service.process_due_in_app()
-            await worker_scope.unit_of_work.commit()
-            return result
+            async with SessionLocal.begin() as worker_session:
+                service = ReminderService(
+                    ReminderDeliveryRepository(worker_session),
+                    SignalingReminderSourceRepository(worker_session, lock_started),
+                )
+                return await service.process_due_in_app()
 
         worker_task = asyncio.create_task(process_due())
         await asyncio.wait_for(lock_started.wait(), timeout=1)
