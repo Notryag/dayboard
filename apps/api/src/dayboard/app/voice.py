@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from uuid import UUID
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.app.voice_ports import (
     AudioInput,

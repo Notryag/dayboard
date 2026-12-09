@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 
 def _validate_tokens(*values: int) -> None:

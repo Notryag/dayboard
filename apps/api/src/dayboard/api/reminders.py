@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 

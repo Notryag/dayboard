@@ -19,7 +19,7 @@ from dayboard.composition.platform import (
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.app.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 from dayboard.config import get_settings
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.db.session import SessionLocal
 
 logger = structlog.get_logger(__name__)

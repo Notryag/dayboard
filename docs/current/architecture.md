@@ -8,7 +8,7 @@
 
 ## 系统上下文
 
-North 和 Agent Platform 是 Dayboard 代码边界内的库，不是分别运维的产品。Northgate 是独立的网络服务。在网关迁移完成前，生产模型流量可以使用 Northgate canary 路由，或使用已配置的 direct-provider fallback。
+Dayboard 包含会话和 Run 生命周期，通过 North 库执行 Agent。Northgate 是独立的网络服务。在网关迁移完成前，生产模型流量可以使用 Northgate canary 路由，或使用已配置的 direct-provider fallback。
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ flowchart LR
     Reminder --> PG
 
     subgraph WorkerRuntime[inside Worker]
-        Coordinator[Platform RunExecutionCoordinator]
+        Coordinator[Dayboard RunExecutionCoordinator]
         Driver[Dayboard RunExecutionDriver]
         North[North RunExecutor]
         Tools[Dayboard scheduling tools]
@@ -72,13 +72,13 @@ Thread 的生命周期和角色彼此正交：`status` 是受约束的 `active |
 | FastAPI | auth、校验、用户上下文、直接读写、Run 创建、SSE framing | 长时间运行的 Agent 执行 |
 | Worker | 队列任务执行、依赖组装、过期 Run 恢复、提醒投递 | 浏览器会话 |
 | North | 通用 Agent loop、模型/工具执行、规范的运行时流 | Dayboard 产品概念 |
-| Agent Platform | identity、Conversation/Run contracts、生命周期协调、持久化 ports | North 或 scheduling concepts |
+| Dayboard 会话与 Run 模块 | identity、Conversation/Run contracts、生命周期协调、持久化 ports | North 或 scheduling concepts |
 | Dayboard Agent | prompt、七个 scheduling tools、North adapter、安全结果投影 | 用户身份或由模型直接授权的写入 |
 | Services/repositories | 确定性规则、受范围约束的事务、乐观并发 | 自然语言解释 |
 | PostgreSQL | 持久化的产品和执行状态 | 队列投递或实时扇出 |
 | Redis | arq queue、rate limits、locks、Redis Streams | 持久化的产品事实 |
 
-Agent Platform 和 North 是彼此独立的底层能力；任何一方都不导入另一方。Dayboard 依赖二者，并通过由 Dayboard 拥有、实现 Platform `RunExecutionDriver` port 的 adapter 将它们桥接起来。运行时回调和结果通过声明的接口流转，不反转源码依赖。North 不理解应用身份或持久化；Agent Platform 不理解 North events、calendars、tasks、scheduling prompts 或 Dayboard UI。
+Dayboard 的 Run driver 实现 `RunExecutionDriver`，调用 North，并将执行结果交给 Dayboard 应用层持久化。
 
 ## 源码依赖方向
 
@@ -95,7 +95,6 @@ flowchart TD
     Domain[dayboard.domain]
     DB[dayboard.db]
     Integrations[dayboard.integrations]
-    Platform[agent_platform core / application / ports]
     North[North]
 
     API --> App
@@ -108,29 +107,17 @@ flowchart TD
     Composition --> AgentDriver
     Composition --> DB
     Composition --> Integrations
-    Composition --> Platform
     AgentDriver --> App
-    AgentDriver --> Platform
     AgentDriver --> North
     App --> Domain
-    App --> Platform
     DB --> Domain
     DB --> App
-    DB --> Platform
     Integrations --> App
 ```
 
-`dayboard.domain` 不导入任何外层。`agent_platform` 既不导入 Dayboard，也不导入 North。Dayboard 拥有通过 North 实现 Platform execution port 的 driver。
+`dayboard.domain` 定义身份、会话、Run 和交互记录。`dayboard.app` 定义存储接口、执行接口和生命周期用例。
 
 ## 后端形态
-
-当前，可复用的 application package 拥有共享的 identity 和 Conversation/Run contracts：
-
-```text
-agent_platform.core          identity, Conversation/Run, Interaction, Presentation, execution outcome
-agent_platform.ports         persistence-neutral stores, Unit of Work, Run execution driver
-agent_platform.application   Conversation/Run lifecycle, submission, idempotency, execution coordinator
-```
 
 Dayboard API package 按职责拆分：
 
@@ -148,7 +135,7 @@ dayboard.integrations  ASR and external provider adapters
 
 可信 `UserContext` 从已认证的 server session，或从由 token digest 和 user ID 配置的专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
 
-Dayboard 的 composition roots 将 Platform Conversation 和 Run services 连接到 PostgreSQL adapters。`dayboard.composition.platform` 构建显式的 per-session Platform scope，以及用于短时 runtime-journal transactions 的新 `PlatformUnitOfWorkFactory`。`dayboard.composition.commands` 构建无存储的 command application service，而 `dayboard.composition.runs` 为每个已持久化的 Run 构建一个 North driver，并提供其 stream bridge、可信 Agent factory、Provider Usage settlement port 和 budget guard。Platform 负责 persistence use cases、分页、状态转换和生命周期事件策略；adapters 负责 SQLAlchemy rows、constraint translation、user-scoped queries 以及单个 database operations。Dayboard 的 clarification service 负责 scheduling candidate validation、local-time projection、public state filtering 和面向用户的 choice text。
+Dayboard 的 composition roots 将应用层 Conversation 和 Run services 连接到 PostgreSQL adapters。`dayboard.composition.platform` 构建显式的 per-session 会话与 Run 服务，以及用于短时 runtime-journal transactions 的新 `PlatformUnitOfWorkFactory`。`dayboard.composition.commands` 构建无存储的 command application service，而 `dayboard.composition.runs` 为每个已持久化的 Run 构建一个 North driver，并提供其 stream bridge、可信 Agent factory、Provider Usage settlement port 和 budget guard。应用层负责 persistence use cases、分页、状态转换和生命周期事件策略；adapters 负责 SQLAlchemy rows、constraint translation、user-scoped queries 以及单个 database operations。Dayboard 的 clarification service 负责 scheduling candidate validation、local-time projection、public state filtering 和面向用户的 choice text。
 
 Dayboard scheduling 使用独立的 product-owned Unit of Work。`SchedulingService` 和 `ScheduleQueryService` 只依赖 scheduling store ports 和 domain objects；SQLAlchemy row mapping 留在 `dayboard.db`。Calendar/task writes 与对应的 Reminder Outbox replacement 通过 `SqlAlchemySchedulingUnitOfWork` 共享一个 `AsyncSession`。application service 从不 commit。API 在一次完整的 direct mutation 后 commit，而序列化 Agent tool boundary 只有在其 receipt 和 presentation artifact 构建完成后才 commit；任一边界失败都会回滚整个 transaction。不存在 `SchedulingService(session)` compatibility constructor。
 
@@ -160,17 +147,17 @@ Account Recovery 使用单独的 Dayboard-owned Unit of Work，因为 credential
 
 Provider Usage 在 Run 到达其权威终态后，通过一个狭窄的 settlement port。SQLAlchemy settlement adapter 打开自己的短 Session，将 SQL 委托给 repository，并在没有 feature-specific Unit-of-Work 或 application service 的情况下 commit 或 rollback。Typed aggregates 和 storage-neutral settlement results 跨越该 port；SQLAlchemy rows 保留在 `dayboard.db` 中。PostgreSQL 通过对可信 Run 执行 user-scoped 的 `INSERT ... SELECT` 来插入，因此错误的 user 无法创建记录或占用唯一的 `(user_id, run_id)` key。并发 settlement 具有幂等性且不可变：恰好一个 transaction 创建 aggregate，且只有该 winner 可以协调之前的 Redis budget reservation。Usage persistence 或 budget-reconciliation failures 会被记录，但不会改变 completed 或 failed Run outcome。
 
-Platform 定义狭窄的 Conversation、Run 和 Idempotency Unit-of-Work ports，以及它们组合后的 transaction boundary。Dayboard 的 composition root 使用一个 `AsyncSession` 实现这些 ports。Command submission 现在会原子地 claim idempotency key，resolve 或 create Thread，创建 Run 和 `run.created` event，并追加 `message.human` event。Run lifecycle transitions 与 durable conversation updates 共享该显式 Unit of Work。PostgreSQL 的 Run-event sequence allocation 会锁定 parent Thread，因此不同 Run 的 events 不能选择相同的 Thread-level `max(seq) + 1` 值。
+`ConversationService` 直接依赖 Thread、Run Event 和 Conversation State 三个 store。独立的会话接口通过同一个 `AsyncSession` 装配这三个 repository。需要跨模块原子写入时，调用方传入同一个 Run 生命周期事务 中的 store，并负责提交。Command submission 会原子地 claim idempotency key，resolve 或 create Thread，创建 Run 和 `run.created` event，并追加 `message.human` event。Run lifecycle transitions 与 durable conversation updates 共享该显式 Unit of Work。PostgreSQL 的 Run-event sequence allocation 会锁定 parent Thread，因此不同 Run 的 events 不能选择相同的 Thread-level `max(seq) + 1` 值。
 
-`RunExecutionCoordinator` 负责通用 execution lifecycle。它在调用 external work 前提交 `queued -> running`，等待模型前结束任何 read transaction，并使用 row lock 原子地持久化 terminal Run state、assistant message 和可选的 Interaction。注入的 Dayboard driver 负责 North execution、runtime-event projection、schedule presentation assembly、usage settlement 和 StreamBridge publication。其 runtime journal 为每个 durable event 打开一个新的 Platform Unit of Work，而不是共享 Run 的 main session。North lifecycle callbacks 传递 typed `RuntimeExecutionResult`；Dayboard 在 North 发出 end sentinel 之前将其投影为 Platform outcome，因此浏览器观察到 stream completion 时，PostgreSQL 已经处于 terminal 状态。Redis 只携带 `run_id`；worker 从 Run 重新加载 user ID 和 Thread，再从 event journal 加载 execution input，并为该 Run 组装新的 driver。普通 turn 执行 `message.human` content；clarification continuation 则可以使用独立且可信的 `agent.input` event，同时在 conversation history 中保留安全的面向用户文本。
+`RunExecutionCoordinator` 负责通用 execution lifecycle。它在调用 external work 前提交 `queued -> running`，等待模型前结束任何 read transaction，并使用 row lock 原子地持久化 terminal Run state、assistant message 和可选的 Interaction。注入的 Dayboard driver 负责 North execution、runtime-event projection、schedule presentation assembly、usage settlement 和 StreamBridge publication。其 runtime journal 为每个 durable event 打开一个新的 Run 生命周期事务，而不是共享 Run 的 main session。North lifecycle callbacks 传递 typed `RuntimeExecutionResult`；Dayboard 在 North 发出 end sentinel 之前将其投影为应用层 outcome，因此浏览器观察到 stream completion 时，PostgreSQL 已经处于 terminal 状态。Redis 只携带 `run_id`；worker 从 Run 重新加载 user ID 和 Thread，再从 event journal 加载 execution input，并为该 Run 组装新的 driver。普通 turn 执行 `message.human` content；clarification continuation 则可以使用独立且可信的 `agent.input` event，同时在 conversation history 中保留安全的面向用户文本。
 
-Platform 拥有带版本的 `PendingInteraction` envelope 及 compare-and-consume lifecycle，而 Dayboard 拥有并校验带版本的 clarification payload。Clarification continuation 在一个 transaction 中完成 idempotency claim、expected-state-version consumption、Run 和 `run.created` event 以及 user message。相同的 retries 会在要求已经 consumed 的 Interaction 之前找到现有 Run；相互竞争的 choices 不能同时创建 continuation。公开的 Dayboard state schema 只包含 presentation options，从不包含可信的 candidate IDs 或 row versions。North 可以在 per-Run graph state 中暂存 `clarification_request`，但只以 typed `ClarificationRequest` 的形式暴露给 Dayboard。Dayboard 将它与当前 Run 的澄清工具通过候选组 key 明确选定的可信搜索快照组合，而不是从 presentation parts 推断候选，也不解释 graph dictionaries 或 ToolMessages；具体协议见 [Agent 工具规范](agent/tools.md)。该 signal 不是 durable application truth：Platform `PendingInteraction` 是 refresh、跨设备恢复、expiry 和 CAS consumption 的唯一权威。
+应用层拥有带版本的 `PendingInteraction` envelope 及 compare-and-consume lifecycle，而 Dayboard 拥有并校验带版本的 clarification payload。Clarification continuation 在一个 transaction 中完成 idempotency claim、expected-state-version consumption、Run 和 `run.created` event 以及 user message。相同的 retries 会在要求已经 consumed 的 Interaction 之前找到现有 Run；相互竞争的 choices 不能同时创建 continuation。公开的 Dayboard state schema 只包含 presentation options，从不包含可信的 candidate IDs 或 row versions。North 可以在 per-Run graph state 中暂存 `clarification_request`，但只以 typed `ClarificationRequest` 的形式暴露给 Dayboard。Dayboard 将它与当前 Run 的澄清工具通过候选组 key 明确选定的可信搜索快照组合，而不是从 presentation parts 推断候选，也不解释 graph dictionaries 或 ToolMessages；具体协议见 [Agent 工具规范](agent/tools.md)。该 signal 不是 durable application truth：应用层 `PendingInteraction` 是 refresh、跨设备恢复、expiry 和 CAS consumption 的唯一权威。
 
-Platform 还拥有通用 `PresentationEnvelope` 的 identity、schema version、persistence 和 replay contract。Dayboard 拥有 `dayboard.schedule-results@1`，校验每个 schedule part，并只将该已知 kind 和 version 投影到 public message API。PostgreSQL 将 envelope 存储为独立的 kind、version 和 JSONB payload columns；database constraint 只允许 assistant messages 携带 presentation。Run status 不会复制到 payload，因为 Run row 才是权威。未知的 product kinds 或 versions 对 Platform 保持不透明，不会被解释为 Dayboard cards；已知 Dayboard version 的 malformed payload 会校验失败。
+应用层还拥有通用 `PresentationEnvelope` 的 identity、schema version、persistence 和 replay contract。Dayboard 拥有 `dayboard.schedule-results@1`，校验每个 schedule part，并只将该已知 kind 和 version 投影到 public message API。PostgreSQL 将 envelope 存储为独立的 kind、version 和 JSONB payload columns；database constraint 只允许 assistant messages 携带 presentation。Run status 不会复制到 payload，因为 Run row 才是权威。未知的 product kinds 或 versions 对应用层保持不透明，不会被解释为 Dayboard cards；已知 Dayboard version 的 malformed payload 会校验失败。
 
-持久化 Run-event extensions 通过 `EventExtensionEnvelope(kind, schema_version, payload)` 遵循同一所有权规则。通用的 event type、category、content 和 ordering 仍是 Platform fields。Dayboard 的 North adapter 构造 typed model/tool payloads，而 Platform 在 persistence 前构造 failure 和 interaction-state payloads。PostgreSQL 分别存储 extension kind、version 和 JSONB payload，并拒绝不完整的 envelopes。面向用户的 SSE 只接收投影后的 product status，永远不会暴露 diagnostic extension payload。
+持久化 Run-event extensions 通过 `EventExtensionEnvelope(kind, schema_version, payload)` 遵循同一所有权规则。通用的 event type、category、content 和 ordering 仍是应用层 fields。Dayboard 的 North adapter 构造 typed model/tool payloads，而应用层在 persistence 前构造 failure 和 interaction-state payloads。PostgreSQL 分别存储 extension kind、version 和 JSONB payload，并拒绝不完整的 envelopes。面向用户的 SSE 只接收投影后的 product status，永远不会暴露 diagnostic extension payload。
 
-architecture check 强制 Platform Core、Ports 和 Application 的 import direction，阻止 Dayboard Domain 和 Application 导入外层 product/framework layers，并确保 Run driver 独立于 settings、persistence 和 composition。显式的 composition modules 负责连接这些依赖。
+architecture check 阻止 Dayboard Domain 和 Application 导入外层 product/framework layers，并确保 Run driver 独立于 settings、persistence 和 composition。显式的 composition modules 负责连接这些依赖。
 
 写入使用 PostgreSQL transactions。Scheduling mutations 通过 `expected_row_version` 使用乐观并发；可重试的 Agent writes 也使用 server-derived operation identities。Schedule mutation 与其 pending-reminder cancellation/replacement 属于同一个 transaction，因此二者不会有任何一个脱离另一个而存活。
 
@@ -235,7 +222,7 @@ flowchart TB
     Provider[Model provider] --> NoAuthority[Request responses only; no product authority]
 ```
 
-Dayboard PostgreSQL 是 product 和 Platform lifecycle state 的权威来源。North 只拥有该数据库内自己的 checkpoint tables。Redis state 属于运行运维状态，可以重建；Northgate 拥有 gateway accounting，而不是 Dayboard product state；model providers 不拥有任何 Dayboard truth。
+Dayboard PostgreSQL 是 product 和应用层 lifecycle state 的权威来源。North 只拥有该数据库内自己的 checkpoint tables。Redis state 属于运行运维状态，可以重建；Northgate 拥有 gateway accounting，而不是 Dayboard product state；model providers 不拥有任何 Dayboard truth。
 
 PostgreSQL 存储：
 

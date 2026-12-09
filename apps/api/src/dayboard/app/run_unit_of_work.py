@@ -1,16 +1,16 @@
-"""Explicit transaction boundaries for platform use cases."""
+"""Transaction boundaries for conversation, Run and idempotency writes."""
 
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
-from agent_platform.ports.conversations import (
+from dayboard.app.conversation_ports import (
     ConversationStateStore,
     ConversationThreadStore,
 )
-from agent_platform.ports.idempotency import IdempotencyStore
-from agent_platform.ports.runs import RunEventStore, RunStore
+from dayboard.app.idempotency_ports import IdempotencyStore
+from dayboard.app.run_ports import RunEventStore, RunStore
 
 
 class TransactionBoundary(Protocol):

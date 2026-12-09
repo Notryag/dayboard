@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from agent_platform.core.events import EventExtensionEnvelope
+from dayboard.domain.events import EventExtensionEnvelope
 
 
 class AgentRunStatus(StrEnum):

@@ -6,10 +6,10 @@ from datetime import datetime
 from hashlib import sha256
 from uuid import UUID
 
-from agent_platform.core.errors import IdempotencyConflictError
-from agent_platform.core.idempotency import IdempotencyClaim, IdempotencyRecord
-from agent_platform.core.identity import UserContext
-from agent_platform.ports.unit_of_work import IdempotencyUnitOfWork
+from dayboard.domain.errors import IdempotencyConflictError
+from dayboard.domain.idempotency import IdempotencyClaim, IdempotencyRecord
+from dayboard.domain.identity import UserContext
+from dayboard.app.run_unit_of_work import IdempotencyUnitOfWork
 
 
 class IdempotencyService:

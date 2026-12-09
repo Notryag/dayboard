@@ -13,7 +13,7 @@ from limits.storage import MemoryStorage, storage_from_string
 from limits.strategies import FixedWindowRateLimiter
 
 from dayboard.config import Settings, get_settings
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 
 class ProviderBudgetExceeded(RuntimeError):

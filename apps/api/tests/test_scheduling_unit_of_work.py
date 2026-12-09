@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.app.scheduling import SchedulingService
 from dayboard.db.models import CalendarEntryRow
 from dayboard.db.scheduling_uow import SqlAlchemySchedulingUnitOfWork

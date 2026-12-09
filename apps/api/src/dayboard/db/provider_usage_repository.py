@@ -8,7 +8,7 @@ from sqlalchemy import Integer, String, bindparam, select
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PostgresUUID, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.app.provider_usage_ports import (
     ProviderUsageAggregate,
     ProviderUsageCall,

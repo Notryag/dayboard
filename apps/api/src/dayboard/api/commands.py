@@ -3,14 +3,14 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from agent_platform.core import (
+from dayboard.domain.commands import CommandSubmission
+from dayboard.domain.errors import (
     ActiveThreadRunError,
-    CommandSubmission,
     ConversationArchivedError,
     IdempotencyConflictError,
     InteractionConflictError,
-    UserContext,
 )
+from dayboard.domain.identity import UserContext
 from fastapi import APIRouter, Depends, Header, Request, status
 
 from dayboard.api.auth import get_user_context

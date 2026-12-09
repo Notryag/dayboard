@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from agent_platform.core.events import (
+from dayboard.domain.events import (
     EventExtensionEnvelope,
     build_run_failure_event_extension,
 )
-from agent_platform.core.identity import UserContext
-from agent_platform.core.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
-from agent_platform.ports.unit_of_work import RunUnitOfWork
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
+from dayboard.app.run_unit_of_work import RunUnitOfWork
 
 
 class AgentRunService:

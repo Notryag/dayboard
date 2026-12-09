@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.domain.voice import VoiceTranscript
 

@@ -6,8 +6,8 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from agent_platform.core.idempotency import IdempotencyClaim, IdempotencyRecord
-from agent_platform.core.identity import UserContext
+from dayboard.domain.idempotency import IdempotencyClaim, IdempotencyRecord
+from dayboard.domain.identity import UserContext
 
 
 class IdempotencyStore(Protocol):

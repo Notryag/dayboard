@@ -5,15 +5,11 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from agent_platform.core import (
-    AgentRunEvent,
-    AgentRunEventCategory,
-    ConversationMessage,
-    ConversationRole,
-    EventExtensionEnvelope,
-    PresentationEnvelope,
-    UserContext,
-)
+from dayboard.domain.conversations import ConversationMessage, ConversationRole
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.identity import UserContext
+from dayboard.domain.presentations import PresentationEnvelope
+from dayboard.domain.runs import AgentRunEvent, AgentRunEventCategory
 from pydantic import ValidationError
 
 

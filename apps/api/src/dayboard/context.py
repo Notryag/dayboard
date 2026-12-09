@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.config import get_settings
 

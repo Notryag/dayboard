@@ -15,7 +15,6 @@ RUN apt-get update \
     && pip install --no-cache-dir "uv==${UV_VERSION}"
 
 COPY apps/api/pyproject.toml apps/api/uv.lock apps/api/README.md ./
-COPY packages/agent-platform /workspace/packages/agent-platform
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project --no-editable
 

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.app.scheduling_ports import SchedulingUnitOfWork
 from dayboard.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind

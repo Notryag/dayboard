@@ -11,7 +11,8 @@ import pytest
 from fake_runtime import fake_executor_factory
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import AgentRunStatus, UserContext
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRunStatus
 from dayboard.agent.budget import ProviderBudgetEstimate, ProviderBudgetGuard
 from dayboard.app.command_schemas import CommandRequest
 from dayboard.composition.platform import build_run_service

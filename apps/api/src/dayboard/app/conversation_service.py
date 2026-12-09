@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-from agent_platform.core.conversations import (
+from dayboard.domain.conversations import (
     ConversationMessage,
     ConversationMessagePage,
     ConversationRole,
@@ -13,25 +13,31 @@ from agent_platform.core.conversations import (
     ConversationThread,
     ConversationThreadStatus,
 )
-from agent_platform.core.errors import (
+from dayboard.domain.errors import (
     ConversationArchivedError,
     ConversationNotFoundError,
     InteractionConflictError,
 )
-from agent_platform.core.identity import UserContext
-from agent_platform.core.interactions import PendingInteraction
-from agent_platform.core.presentations import PresentationEnvelope
-from agent_platform.core.events import EventExtensionEnvelope
-from agent_platform.core.runs import AgentRunEvent
-from agent_platform.ports.unit_of_work import ConversationUnitOfWork
+from dayboard.domain.identity import UserContext
+from dayboard.domain.pending_interaction import PendingInteraction
+from dayboard.domain.presentations import PresentationEnvelope
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.runs import AgentRunEvent
+from dayboard.app.conversation_ports import ConversationStateStore, ConversationThreadStore
+from dayboard.app.run_ports import RunEventStore
 
 
 class ConversationService:
-    def __init__(self, unit_of_work: ConversationUnitOfWork) -> None:
-        self.unit_of_work = unit_of_work
-        self.threads = unit_of_work.threads
-        self.events = unit_of_work.events
-        self.states = unit_of_work.states
+    def __init__(
+        self,
+        *,
+        threads: ConversationThreadStore,
+        events: RunEventStore,
+        states: ConversationStateStore,
+    ) -> None:
+        self.threads = threads
+        self.events = events
+        self.states = states
 
     async def create_thread(
         self,

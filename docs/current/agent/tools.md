@@ -62,7 +62,7 @@ Schema 只包含识别或执行操作所需的字段。字段描述负责格式�
 模型可见结果是 `ToolMessage.content` 中的紧凑回执。完整且安全的实体快照单独放在 `ToolMessage.artifact` 中，投影为类型化 SSE，并持久化到会话元数据。PostgreSQL 仍是产品状态和可见历史的权威来源；检查点工件只是传输副本。详见
 [Agent 上下文与记忆契约](./context-memory.md)。
 
-生产 Run 组装会为五个调度写入工具注入与 Scheduling 相同 Session 的 Platform Unit of Work。写入边界先锁定所有者范围内的 Run，并要求其仍为 running，再执行产品变更。在同一事务内追加 `dayboard.schedule_committed` 事件（`dayboard.schedule-receipt@1` 扩展）和更新 assistant 结果卡片，随后提交业务变更、Reminder Outbox、回执和卡片。回执包含按工具及规范化输入生成的操作身份、紧凑结果与校验后的结果快照。相同 Run 的重复调用在 Run 锁保护下重放原回执，不重复执行写入或追加回执。独立操作分别提交，后续失败不会回滚先前成功的操作。已取消或终止的 Run 不能再开始新的工具写入；若取消与正在提交的工具竞争，Run 锁决定先后顺序。搜索不保存成功写入回执。
+生产 Run 组装会为五个调度写入工具注入与 Scheduling 相同 Session 的 Run 生命周期事务。写入边界先锁定所有者范围内的 Run，并要求其仍为 running，再执行产品变更。在同一事务内追加 `dayboard.schedule_committed` 事件（`dayboard.schedule-receipt@1` 扩展）和更新 assistant 结果卡片，随后提交业务变更、Reminder Outbox、回执和卡片。回执包含按工具及规范化输入生成的操作身份、紧凑结果与校验后的结果快照。相同 Run 的重复调用在 Run 锁保护下重放原回执，不重复执行写入或追加回执。独立操作分别提交，后续失败不会回滚先前成功的操作。已取消或终止的 Run 不能再开始新的工具写入；若取消与正在提交的工具竞争，Run 锁决定先后顺序。搜索不保存成功写入回执。
 
 当权威实体已经包含 `id` 时，不要再返回第二个顶层对象 ID。不要返回 `requires_follow_up=false`；澄清由交互工具表示，而不是由休眠的结果标志表示。内部领域模型可以保留审计和幂等字段，而 Agent 投影只暴露渲染和后续乐观变更所需的字段。
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, JsonValue
 
 
+# These values also identify events already stored in PostgreSQL.
 AGENT_PLATFORM_FAILURE_EVENT_KIND = "agent-platform.failure"
 AGENT_PLATFORM_INTERACTION_STATE_EVENT_KIND = "agent-platform.interaction-state"
 

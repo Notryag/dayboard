@@ -5,9 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from agent_platform.core import UserContext
-from agent_platform.application import AgentRunService, ConversationService
-from agent_platform.core import AgentRunStatus
+from dayboard.domain.identity import UserContext
+from dayboard.app.conversation_service import ConversationService
+from dayboard.app.run_service import AgentRunService
+from dayboard.domain.runs import AgentRunStatus
 from dayboard.app.run_receipts import load_run_receipts, merge_receipt_parts
 from dayboard.app.conversation_presentations import (
     build_dayboard_presentation,

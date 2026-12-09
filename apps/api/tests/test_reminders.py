@@ -16,7 +16,7 @@ from dayboard.app.reminders import (
     ReminderService,
     delivery_disposition,
 )
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.domain.calendar import CalendarEntryCreate, CalendarTimingKind, Reminder
 from dayboard.domain.reminders import (
     CALENDAR_REMINDER_DELIVERY_GRACE,

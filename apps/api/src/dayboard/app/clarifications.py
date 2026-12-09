@@ -8,9 +8,10 @@ import json
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from agent_platform.application import ConversationService
-from agent_platform.core import ConversationState, PendingInteraction
-from agent_platform.core import UserContext
+from dayboard.app.conversation_service import ConversationService
+from dayboard.domain.conversations import ConversationState
+from dayboard.domain.pending_interaction import PendingInteraction
+from dayboard.domain.identity import UserContext
 from dayboard.domain.interactions import (
     CLARIFICATION_INTERACTION_TYPE,
     CLARIFICATION_SCHEMA_VERSION,

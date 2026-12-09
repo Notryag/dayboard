@@ -3,7 +3,7 @@ from __future__ import annotations
 from pydantic import ValidationError
 import pytest
 
-from agent_platform.core import PresentationEnvelope
+from dayboard.domain.presentations import PresentationEnvelope
 from dayboard.app.conversation_presentations import (
     build_dayboard_presentation,
     dayboard_presentation_parts,

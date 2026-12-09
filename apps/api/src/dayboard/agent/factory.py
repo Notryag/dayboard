@@ -20,8 +20,8 @@ from dayboard.agent.prompts import (
 )
 from dayboard.agent.tools import build_scheduling_tools
 from dayboard.config import Settings, get_settings
-from agent_platform.core import UserContext
-from agent_platform.ports import PlatformUnitOfWork
+from dayboard.domain.identity import UserContext
+from dayboard.app.run_unit_of_work import PlatformUnitOfWork
 
 
 TRUSTED_TOOL_CONTEXT_FIELDS = frozenset(

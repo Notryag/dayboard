@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal, Protocol
 from uuid import UUID
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind
 from dayboard.domain.reminders import ReminderSourceType

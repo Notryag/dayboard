@@ -5,18 +5,18 @@ from __future__ import annotations
 import asyncio
 from uuid import UUID
 
-from agent_platform.application.conversation_service import ConversationService
-from agent_platform.application.run_service import AgentRunService
-from agent_platform.core.events import build_interaction_state_event_extension
-from agent_platform.core.execution import (
+from dayboard.app.conversation_service import ConversationService
+from dayboard.app.run_service import AgentRunService
+from dayboard.domain.events import build_interaction_state_event_extension
+from dayboard.domain.execution import (
     RunExecutionFailure,
     RunExecutionOutcome,
     RunExecutionOutcomeKind,
 )
-from agent_platform.core.identity import UserContext
-from agent_platform.core.runs import AgentRunStatus
-from agent_platform.ports.execution import RunExecutionDriver
-from agent_platform.ports.unit_of_work import PlatformUnitOfWork
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRunStatus
+from dayboard.app.execution_ports import RunExecutionDriver
+from dayboard.app.run_unit_of_work import PlatformUnitOfWork
 
 
 TERMINAL_RUN_STATUSES = frozenset(
@@ -33,7 +33,11 @@ class RunExecutionCoordinator:
     def __init__(self, unit_of_work: PlatformUnitOfWork) -> None:
         self.unit_of_work = unit_of_work
         self.runs = AgentRunService(unit_of_work)
-        self.conversations = ConversationService(unit_of_work)
+        self.conversations = ConversationService(
+            threads=unit_of_work.threads,
+            events=unit_of_work.events,
+            states=unit_of_work.states,
+        )
 
     async def execute(
         self,

@@ -13,7 +13,8 @@ from dayboard.agent.budget import ProviderBudgetExceeded, ProviderBudgetGuard, e
 from dayboard.agent.run_execution import DayboardRunExecutionDriver
 from dayboard.agent.run_result_projection import safe_error_message
 from dayboard.config import Settings
-from agent_platform.core import AgentRun, AgentRunStatus, UserContext
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun, AgentRunStatus
 
 
 def test_estimate_prompt_tokens_is_nonzero() -> None:

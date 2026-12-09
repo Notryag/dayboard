@@ -20,16 +20,13 @@ from north import (
 from north.runtime import RunManager, StreamBridge
 import structlog
 
-from agent_platform.application import AgentRunService, ConversationService
-from agent_platform.core import (
-    AgentRun,
-    AgentRunStatus,
-    RunExecutionFailure,
-    RunExecutionOutcomeKind,
-    UserContext,
-)
-from agent_platform.ports import PlatformUnitOfWork, PlatformUnitOfWorkFactory
-from agent_platform.ports.execution import RunCompletionCallback, RunFailureCallback
+from dayboard.app.conversation_service import ConversationService
+from dayboard.app.run_service import AgentRunService
+from dayboard.domain.execution import RunExecutionFailure, RunExecutionOutcomeKind
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun, AgentRunStatus
+from dayboard.app.run_unit_of_work import PlatformUnitOfWork, PlatformUnitOfWorkFactory
+from dayboard.app.execution_ports import RunCompletionCallback, RunFailureCallback
 from dayboard.agent.budget import ProviderBudgetEstimate, ProviderBudgetGuard, RunModelBudget
 from dayboard.agent.clarification_candidates import RunClarificationCandidates
 from dayboard.agent.observability import project_runtime_event, public_runtime_activity

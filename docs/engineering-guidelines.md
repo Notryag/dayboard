@@ -2,9 +2,7 @@
 
 ## 核心原则
 
-- 保持 `north` 和 `agent_platform` 为彼此独立的底层依赖。Dayboard 按 ADR-009 负责二者的桥接；任一底层都不得导入另一底层或 Dayboard。
-- 不要将 Dayboard 产品概念放入 `north` 和 `agent_platform`。
-- 除非只是引用（如 `run_id`），不要将 `north` 运行时概念放入 Dayboard 业务模型。
+- North 负责运行时原语。身份与会话记录归 Dayboard domain，Run 和会话用例归 Dayboard app。
 - 将 PostgreSQL 视为事实来源。
 - 将 Redis 或 Valkey 视为队列、扇出、锁、限流和缓存的基础设施。
 - 从首次实现开始就明确用户隔离和用户上下文。
@@ -106,9 +104,7 @@
 
 ## 后端分层
 
-包级别的所有权由 [ADR-008](./adr/008-introduce-agent-application-platform.md) 和
-[ADR-009](./adr/009-keep-platform-and-north-independent.md) 定义：North 负责运行时原语，
-`agent_platform` 负责可复用的应用能力，Dayboard 负责调度产品语义。North 和 Platform 是彼此独立的底层依赖；Dayboard 负责二者的桥接。包边界位于下面这些 Dayboard 内部后端层之上。
+Dayboard 的 Agent driver 连接 North 与应用层的执行接口。会话、Run、幂等和交互状态的所有权见 [ADR-012](./adr/012-keep-conversation-and-run-in-dayboard.md)。
 
 目标后端布局：
 
@@ -152,7 +148,7 @@ db/integrations ----> declared ports + domain
 - 散落在 repository 之外的原始 SQL
 - 包含完整业务工作流的工具函数
 - `north` 导入 Dayboard 代码
-- Platform Core 导入 SQLAlchemy、FastAPI、产品模块或具体提供商
+- Dayboard 领域模块导入 SQLAlchemy、FastAPI、应用服务或具体提供商
 - 应用服务暴露 SQLAlchemy 行，或依赖隐式共享 Session 契约
 - 使用未版本化的任意映射作为公共工件或交互协议
 - 将请求上下文存储在全局可变状态中

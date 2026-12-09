@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.composition.scheduling import build_scheduling_service
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.domain.calendar import (
     CalendarEntry,
     CalendarEntryCreate,

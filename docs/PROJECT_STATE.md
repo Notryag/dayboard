@@ -17,7 +17,7 @@
 - 密码认证、服务器会话、密码恢复、用户隔离和端点限流。
 - 日历/任务的自然语言调度、结构化澄清、乐观并发、幂等写入和持久化提醒中心。
 - PostgreSQL 权威的 Thread/Run 生命周期、Redis Streams 重放、取消与恢复、提供商用量记录。
-- North 与 agent_platform 独立，Dayboard 拥有产品策略、适配器和 composition root。边界见[模块图](./current/module-map.md)。
+- 会话与 Run 生命周期已并入 Dayboard，North 负责 Agent 运行时。边界见[模块图](./current/module-map.md)。
 - 响应式会话/日视图、直接调度编辑、语音录制和转写、深色模式。
 - OpenAPI 漂移、数据库 schema 漂移、PostgreSQL API 和关键浏览器流程质量门禁；版本化中文调度 [Agent Eval](./guides/agent-eval.md)。
 - 每日本地 PostgreSQL 备份及恢复演练。

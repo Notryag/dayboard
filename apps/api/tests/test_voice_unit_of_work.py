@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.app.voice import (
     VoiceProviderFailure,

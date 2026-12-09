@@ -2,7 +2,7 @@
 
 ## 状态
 
-已接受
+独立平台包的决策已由 [ADR-012](./012-keep-conversation-and-run-in-dayboard.md) 取代。
 
 ## 背景
 

@@ -6,7 +6,7 @@ from dayboard.agent.prompts import (
     build_dayboard_system_prompt,
     build_runtime_scheduling_context,
 )
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 
 def test_system_prompt_exposes_relative_dates_and_anytime_contract() -> None:

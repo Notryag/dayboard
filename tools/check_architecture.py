@@ -9,7 +9,6 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-PLATFORM_ROOT = REPOSITORY_ROOT / "packages" / "agent-platform" / "src" / "agent_platform"
 DAYBOARD_ROOT = REPOSITORY_ROOT / "apps" / "api" / "src" / "dayboard"
 
 FRAMEWORK_IMPORTS = (
@@ -47,38 +46,6 @@ class Violation:
 
 
 RULES = (
-    LayerRule(
-        name="agent_platform",
-        source_root=PLATFORM_ROOT,
-        forbidden_import_prefixes=("dayboard",),
-    ),
-    LayerRule(
-        name="agent_platform.core",
-        source_root=PLATFORM_ROOT / "core",
-        forbidden_import_prefixes=(
-            "agent_platform.application",
-            "agent_platform.ports",
-            "agent_platform.adapters",
-            *FRAMEWORK_IMPORTS,
-        ),
-    ),
-    LayerRule(
-        name="agent_platform.ports",
-        source_root=PLATFORM_ROOT / "ports",
-        forbidden_import_prefixes=(
-            "agent_platform.application",
-            "agent_platform.adapters",
-            *FRAMEWORK_IMPORTS,
-        ),
-    ),
-    LayerRule(
-        name="agent_platform.application",
-        source_root=PLATFORM_ROOT / "application",
-        forbidden_import_prefixes=(
-            "agent_platform.adapters",
-            *FRAMEWORK_IMPORTS,
-        ),
-    ),
     LayerRule(
         name="dayboard.domain",
         source_root=DAYBOARD_ROOT / "domain",

@@ -6,20 +6,19 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from agent_platform.application import ConversationService
-from agent_platform.core import (
-    AgentRunEvent,
-    AgentRunEventCategory,
+from dayboard.app.conversation_service import ConversationService
+from dayboard.domain.conversations import (
     ConversationRole,
     ConversationState,
     ConversationThread,
     ConversationThreadStatus,
-    InteractionConflictError,
-    PendingInteraction,
-    PresentationEnvelope,
-    EventExtensionEnvelope,
 )
-from agent_platform.core import UserContext
+from dayboard.domain.errors import InteractionConflictError
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.pending_interaction import PendingInteraction
+from dayboard.domain.presentations import PresentationEnvelope
+from dayboard.domain.runs import AgentRunEvent, AgentRunEventCategory
+from dayboard.domain.identity import UserContext
 
 
 class MemoryThreadStore:
@@ -272,21 +271,6 @@ class MemoryStateStore:
         return state
 
 
-class MemoryConversationUnitOfWork:
-    def __init__(self) -> None:
-        self.threads = MemoryThreadStore()
-        self.events = MemoryRunEventStore()
-        self.states = MemoryStateStore()
-        self.commits = 0
-        self.rollbacks = 0
-
-    async def commit(self) -> None:
-        self.commits += 1
-
-    async def rollback(self) -> None:
-        self.rollbacks += 1
-
-
 def test_conversation_history_and_state_are_storage_independent() -> None:
     async def scenario() -> None:
         context = UserContext(
@@ -294,7 +278,11 @@ def test_conversation_history_and_state_are_storage_independent() -> None:
             timezone="Asia/Shanghai",
             locale="zh-CN",
         )
-        service = ConversationService(MemoryConversationUnitOfWork())
+        service = ConversationService(
+            threads=MemoryThreadStore(),
+            events=MemoryRunEventStore(),
+            states=MemoryStateStore(),
+        )
         thread = await service.create_thread(context, title="记录")
         run_id = uuid4()
         await service.append_message(

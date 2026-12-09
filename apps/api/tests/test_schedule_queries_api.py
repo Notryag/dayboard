@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.db.models import CalendarEntryRow, TaskItemRow
 
 

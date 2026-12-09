@@ -2,7 +2,7 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import RunExecutionFailure
+from dayboard.domain.execution import RunExecutionFailure
 from dayboard.agent.run_result_projection import project_run_failure
 from dayboard.app.clarifications import ClarificationService
 from dayboard.app.commands import CommandService

@@ -27,15 +27,12 @@ These notes are for coding agents working on Dayboard.
 
 - Prefer stable, mature dependencies over hand-rolled lightweight code when the dependency improves reliability, operability, or maintainability.
 - Do not avoid a good dependency just to keep the dependency count low.
-- Follow [ADR-009](docs/adr/009-keep-platform-and-north-independent.md): Dayboard may import both
-  `north` and `agent_platform`; the two lower-level packages do not import each other or Dayboard.
-- Keep Dayboard product concepts out of both `north` and `agent_platform`. North owns runtime
-  primitives, while `agent_platform` owns reusable application capabilities defined by ADR-008.
+- Keep Conversation and Run contracts in `dayboard.domain` and their services and ports in
+  `dayboard.app`. North owns runtime primitives. See [ADR-012](docs/adr/012-keep-conversation-and-run-in-dayboard.md).
 - Keep PostgreSQL as the source of truth. Do not replace it with SQLite, JSON files, or in-memory storage for product behavior.
 - Use `/root/deer-flow` as the primary design reference when evolving `north`, especially its model provider factory, async middleware chain, run manager, stream bridge, and thread/run API semantics.
 - Adapt DeerFlow patterns deliberately instead of copying its Gateway application wholesale.
-  Reusable model/runtime contracts belong in `north`; reusable application contracts belong in
-  `agent_platform`; Dayboard keeps scheduling policy, product persistence, prompts, tools, and UI.
+  North owns model/runtime contracts. Dayboard owns application lifecycles and scheduling.
 - Prefer DeerFlow's run resource lifecycle for future API work: create returns immediately, stream creates and follows a run, join follows an existing run, wait blocks for final state, and cancel is explicit.
 
 ## Temporary Backend Abstraction Freeze
@@ -47,9 +44,7 @@ Until product validation is complete and this section is explicitly removed:
 3. Do not add a Manager, Coordinator, Facade, Context, or Envelope unless it owns a real state
    machine, transaction, external protocol, or versioned persistence boundary that existing modules
    cannot own. Record that reason with the change.
-4. Put product behavior in the narrowest existing Dayboard module by default. Keep Reminder,
-   Scheduling, Task, Voice, Notification, model-budget, presentation, and tool-selection policy out
-   of `agent_platform` unless a second real product uses the same capability.
+4. Put product behavior in the narrowest existing Dayboard module.
 5. Extract a reusable interface only after a second real caller exists, except for necessary
    infrastructure boundaries such as repositories, providers, clocks, execution drivers, and
    deterministic test seams.
@@ -57,7 +52,7 @@ Until product validation is complete and this section is explicitly removed:
    transaction, idempotency, concurrency, authorization, event-ordering, and protocol boundaries.
 
 The existing backend shape is sufficient: `api`, `workers`, `composition`, `app`, `domain`, `db`,
-`agent`, `integrations`, `agent_platform`, and North. Do not introduce speculative layers such as
+`agent`, `integrations`, and North. Do not introduce speculative layers such as
 `application_kernel`, `workflow_engine`, `execution_context`, `domain_runtime`, or
 `platform_common`.
 

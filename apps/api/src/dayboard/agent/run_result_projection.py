@@ -7,7 +7,7 @@ from uuid import UUID
 
 from north import ClarificationRequest, RuntimeExecutionResult
 
-from agent_platform.core import (
+from dayboard.domain.execution import (
     RunExecutionFailure,
     RunExecutionOutcome,
     RunExecutionOutcomeKind,

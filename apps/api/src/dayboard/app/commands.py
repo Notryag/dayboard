@@ -5,8 +5,11 @@ from uuid import UUID
 
 import structlog
 
-from agent_platform.application import CommandSubmissionService, RunExecutionCoordinator
-from agent_platform.core import CommandSubmission, RunExecutionFailure, UserContext
+from dayboard.app.command_submission_service import CommandSubmissionService
+from dayboard.app.run_execution_coordinator import RunExecutionCoordinator
+from dayboard.domain.commands import CommandSubmission
+from dayboard.domain.execution import RunExecutionFailure
+from dayboard.domain.identity import UserContext
 from dayboard.app.clarifications import ClarificationService
 from dayboard.app.command_schemas import CommandRequest
 

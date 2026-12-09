@@ -32,15 +32,7 @@ Northgate 前置条件：[northgate#3](https://github.com/Notryag/northgate/issu
 
 ## 有条件的平台抽取
 
-这些事项有意等待真实复用证据，而不是等待实现能力：
-
-- [ ] 只有第二个产品证明使用相同的 schema、身份、事务和生命周期契约后，才重新评估可选的 Agent Platform SQLAlchemy 适配器。
-- [ ] 只有第二个产品证明存在通用运行时契约后，才泛化 North 适配器；Agent Platform 当前不得导入 North。
-- [ ] 只有第二个产品需要相同的稳定生命周期边界后，才评估将提供商用量计量或通知投递作为 Platform 能力。
-
-已完成的抽取计划保存在
-[`archive/agent-platform-extraction.md`](../archive/agent-platform-extraction.md)。ADR-008 和
-ADR-009 仍是决策权威。
+第二个产品出现并验证共同的身份、事务和生命周期需求后，再评估跨产品提取。当前所有权见 [ADR-012](../adr/012-keep-conversation-and-run-in-dayboard.md)。
 
 ## 延后的后台通知
 

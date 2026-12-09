@@ -7,24 +7,23 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from agent_platform.application import RunExecutionCoordinator
-from agent_platform.core import (
-    AgentRun,
-    AgentRunEvent,
-    AgentRunEventCategory,
-    AgentRunStatus,
+from dayboard.app.run_execution_coordinator import RunExecutionCoordinator
+from dayboard.domain.conversations import (
     ConversationRole,
     ConversationState,
     ConversationThread,
     ConversationThreadStatus,
-    PendingInteraction,
-    PresentationEnvelope,
+)
+from dayboard.domain.execution import (
     RunExecutionFailure,
     RunExecutionOutcome,
     RunExecutionOutcomeKind,
-    UserContext,
 )
-from agent_platform.ports.execution import RunCompletionCallback, RunFailureCallback
+from dayboard.domain.identity import UserContext
+from dayboard.domain.pending_interaction import PendingInteraction
+from dayboard.domain.presentations import PresentationEnvelope
+from dayboard.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
+from dayboard.app.execution_ports import RunCompletionCallback, RunFailureCallback
 
 
 class MemoryRunStore:

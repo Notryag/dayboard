@@ -6,12 +6,12 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from agent_platform.core.conversations import (
+from dayboard.domain.conversations import (
     ConversationState,
     ConversationThread,
 )
-from agent_platform.core.identity import UserContext
-from agent_platform.core.interactions import PendingInteraction
+from dayboard.domain.identity import UserContext
+from dayboard.domain.pending_interaction import PendingInteraction
 
 
 class ConversationThreadStore(Protocol):

@@ -11,8 +11,8 @@ from north import CompactionHook, RunExecutor
 from north.runtime import StreamBridge
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
-from agent_platform.ports import PlatformUnitOfWork, PlatformUnitOfWorkFactory
+from dayboard.domain.identity import UserContext
+from dayboard.app.run_unit_of_work import PlatformUnitOfWork, PlatformUnitOfWorkFactory
 from dayboard.agent.budget import ProviderBudgetGuard
 from dayboard.agent.factory import build_dayboard_agent
 from dayboard.agent.clarification_candidates import RunClarificationCandidates

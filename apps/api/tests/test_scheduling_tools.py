@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.composition.scheduling import build_scheduling_service
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.tools import (
     CancelCalendarEntryInput,
     CalendarEntryChangedError,

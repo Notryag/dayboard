@@ -13,11 +13,12 @@ from dayboard.app.clarifications import ClarificationService
 from dayboard.app.conversation_presentations import build_dayboard_presentation
 from dayboard.composition.platform import build_conversation_service
 from dayboard.api.dependencies import get_command_dispatcher
-from agent_platform.core import AgentRunStatus, UserContext
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRunStatus
 from dayboard.api.auth import get_user_context
 from dayboard.db.run_repositories import AgentRunEventRepository, AgentRunRepository
 from dayboard.db.models import ConversationThreadRow
-from agent_platform.core import ConversationRole
+from dayboard.domain.conversations import ConversationRole
 from dayboard.domain.interactions import (
     CalendarEntryChoiceCandidate,
     CalendarEntryChoiceOption,

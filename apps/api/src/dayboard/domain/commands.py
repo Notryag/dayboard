@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
-from agent_platform.core.runs import AgentRunStatus
+from dayboard.domain.runs import AgentRunStatus
 
 
 @dataclass(frozen=True, slots=True)

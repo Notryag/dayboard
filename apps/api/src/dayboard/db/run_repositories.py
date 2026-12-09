@@ -9,16 +9,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import IdempotencyClaim, IdempotencyRecord, UserContext
-from agent_platform.core import ActiveThreadRunError
-from agent_platform.core import (
-    AgentRun,
-    AgentRunEvent,
-    AgentRunEventCategory,
-    AgentRunStatus,
-    ConversationRole,
-    EventExtensionEnvelope,
-)
+from dayboard.domain.idempotency import IdempotencyClaim, IdempotencyRecord
+from dayboard.domain.identity import UserContext
+from dayboard.domain.errors import ActiveThreadRunError
+from dayboard.domain.conversations import ConversationRole
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
 from dayboard.db.models import (
     AgentRunEventRow,
     AgentRunRow,

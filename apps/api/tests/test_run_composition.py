@@ -8,7 +8,7 @@ from north.runtime import MemoryStreamBridge
 from dayboard.composition.platform import build_platform_unit_of_work_factory
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.config import Settings
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 
 class FakeSessionContext:

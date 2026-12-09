@@ -6,9 +6,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, JsonValue
 
-from agent_platform.application import ConversationService
-from agent_platform.core import AgentRun, AgentRunEventCategory, EventExtensionEnvelope, UserContext
-from agent_platform.ports import PlatformUnitOfWork, RunUnitOfWork
+from dayboard.app.conversation_service import ConversationService
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun, AgentRunEventCategory
+from dayboard.app.run_unit_of_work import PlatformUnitOfWork, RunUnitOfWork
 from dayboard.app.conversation_presentations import (
     ScheduleResultPart,
     build_dayboard_presentation,
@@ -71,7 +73,11 @@ async def save_run_receipt(
             payload=receipt.model_dump(mode="json"),
         ),
     )
-    conversations = ConversationService(unit_of_work)
+    conversations = ConversationService(
+        threads=unit_of_work.threads,
+        events=unit_of_work.events,
+        states=unit_of_work.states,
+    )
     existing = await conversations.get_assistant_message_for_run(context, run.id)
     parts = merge_receipt_parts(
         dayboard_presentation_parts(existing.presentation if existing else None),

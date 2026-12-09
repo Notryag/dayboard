@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.app.scheduling_ports import ScheduleStores
 from dayboard.domain.calendar import CalendarEntry, CalendarTimingKind, Reminder
 from dayboard.domain.tasks import TaskItem, TaskStatus

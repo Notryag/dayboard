@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import DateTime, and_, cast, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.db.models import CalendarEntryRow, TaskItemRow
 from dayboard.db.schedule_mappers import calendar_entry_from_row, task_item_from_row
 from dayboard.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind

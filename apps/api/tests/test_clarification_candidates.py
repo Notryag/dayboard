@@ -12,8 +12,8 @@ from dayboard.agent.clarification_candidates import RunClarificationCandidates
 from dayboard.agent.run_result_projection import extract_clarification_payload, project_run_result
 from dayboard.app.clarifications import ClarificationService, public_conversation_state
 from dayboard.domain.interactions import ClarificationPayload
-from agent_platform.application import ConversationService
-from agent_platform.core import UserContext
+from dayboard.app.conversation_service import ConversationService
+from dayboard.domain.identity import UserContext
 
 
 def snapshot(title):

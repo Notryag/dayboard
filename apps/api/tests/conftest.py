@@ -21,7 +21,7 @@ if not (make_url(test_database_url).database or "").endswith("_test"):
 os.environ["DATABASE_URL"] = test_database_url
 
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 pytest_plugins = ["dayboard_test_fixtures"]
 

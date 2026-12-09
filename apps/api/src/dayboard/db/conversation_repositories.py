@@ -7,13 +7,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
-from agent_platform.core import (
+from dayboard.domain.identity import UserContext
+from dayboard.domain.conversations import (
     ConversationState,
     ConversationThread,
     ConversationThreadStatus,
-    PendingInteraction,
 )
+from dayboard.domain.pending_interaction import PendingInteraction
 from dayboard.db.models import (
     ConversationStateRow,
     ConversationThreadRow,

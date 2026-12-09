@@ -159,7 +159,6 @@ apps/api/                 FastAPI、Agent、领域服务、Worker、Alembic
 apps/web/                 Next.js Web 应用
 deploy/                   Nginx、备份脚本和 systemd 定时任务
 docs/                     当前事实、工程指南、ADR 与历史文档
-packages/agent-platform/  可复用的应用层 Agent 能力
 docker-compose.yml        PostgreSQL、Redis、API、Worker、Web
 ```
 

@@ -5,7 +5,8 @@ from typing import Any
 
 from north import RuntimeEvent
 
-from agent_platform.core import AgentRunEventCategory, EventExtensionEnvelope
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.runs import AgentRunEventCategory
 from dayboard.app.run_event_extensions import (
     NORTH_MODEL_CALL_EVENT_KIND,
     NORTH_TOOL_CALL_EVENT_KIND,

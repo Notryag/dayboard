@@ -2,7 +2,7 @@
 
 ## 状态
 
-已接受。原始的严格依赖链图已由 [ADR-009](./009-keep-platform-and-north-independent.md) 取代；所有权决策仍然有效。
+独立平台包的决策已由 [ADR-012](./012-keep-conversation-and-run-in-dayboard.md) 取代。
 
 ## 背景
 

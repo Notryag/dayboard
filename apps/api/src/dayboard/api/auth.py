@@ -17,7 +17,7 @@ import structlog
 from dayboard.config import Settings, get_settings
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.db.models import (
     UserCredentialRow,
     UserProfileRow,

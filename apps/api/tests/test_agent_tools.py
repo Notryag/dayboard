@@ -18,7 +18,7 @@ from dayboard.agent.clarification_candidates import RunClarificationCandidates
 from dayboard.agent.run_result_projection import extract_clarification_payload
 from north import ClarificationRequest
 from dayboard.db.models import CalendarEntryRow, TaskItemRow
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from dayboard.tools import (
     SearchCalendarEntriesInput,
     SearchTaskItemsInput,

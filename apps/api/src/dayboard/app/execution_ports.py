@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from agent_platform.core.execution import RunExecutionFailure, RunExecutionOutcome
-from agent_platform.core.identity import UserContext
-from agent_platform.core.runs import AgentRun
+from dayboard.domain.execution import RunExecutionFailure, RunExecutionOutcome
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun
 
 
 RunCompletionCallback = Callable[[RunExecutionOutcome], Awaitable[None]]

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.app.reminder_ports import ReminderDeliveryStore, ReminderSourceStore
 from dayboard.domain.reminders import (

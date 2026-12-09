@@ -6,10 +6,10 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from agent_platform.core.events import EventExtensionEnvelope
-from agent_platform.core.identity import UserContext
-from agent_platform.core.conversations import ConversationRole
-from agent_platform.core.runs import (
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.identity import UserContext
+from dayboard.domain.conversations import ConversationRole
+from dayboard.domain.runs import (
     AgentRun,
     AgentRunEvent,
     AgentRunEventCategory,

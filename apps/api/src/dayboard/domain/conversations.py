@@ -8,8 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from agent_platform.core.interactions import PendingInteraction
-from agent_platform.core.presentations import PresentationEnvelope
+from dayboard.domain.pending_interaction import PendingInteraction
+from dayboard.domain.presentations import PresentationEnvelope
 
 
 class ConversationRole(StrEnum):

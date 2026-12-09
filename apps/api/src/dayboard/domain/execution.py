@@ -6,8 +6,8 @@ from enum import StrEnum
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from agent_platform.core.interactions import PendingInteraction
-from agent_platform.core.presentations import PresentationEnvelope
+from dayboard.domain.pending_interaction import PendingInteraction
+from dayboard.domain.presentations import PresentationEnvelope
 
 
 class RunExecutionOutcomeKind(StrEnum):

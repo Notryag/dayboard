@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 import structlog
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field

@@ -11,12 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dayboard.composition.platform import build_platform_services, build_run_service
 from dayboard.app.clarifications import ClarificationService
 from dayboard.app.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
-from agent_platform.core import ActiveThreadRunError, EventExtensionEnvelope, UserContext
+from dayboard.domain.errors import ActiveThreadRunError
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.identity import UserContext
 from dayboard.db.run_repositories import AgentRunEventRepository
 from dayboard.db.models import AgentRunRow, IdempotencyKeyRow
 from dayboard.db.session import SessionLocal
 from dayboard.db.run_repositories import PostgresIdempotencyStore
-from agent_platform.core import AgentRunStatus
+from dayboard.domain.runs import AgentRunStatus
 from dayboard.domain.interactions import ClarificationPayload
 
 

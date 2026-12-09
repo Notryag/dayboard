@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from agent_platform.core import EventExtensionEnvelope
+from dayboard.domain.events import EventExtensionEnvelope
 
 
 EVENT_EXTENSION_SCHEMA_VERSION = 1

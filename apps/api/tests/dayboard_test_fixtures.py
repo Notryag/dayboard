@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from uuid import UUID
 
 import pytest
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 

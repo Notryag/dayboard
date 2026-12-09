@@ -99,7 +99,7 @@ async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
 
     from fake_runtime import fake_executor_factory
     from north.runtime import MemoryStreamBridge
-    from agent_platform.core import AgentRun, AgentRunStatus
+    from dayboard.domain.runs import AgentRun, AgentRunStatus
     from dayboard.agent.run_execution import DayboardRunExecutionDriver
 
     guard = budget(user_context, DAYBOARD_AGENT_MAX_RUN_TOKENS=1).guard

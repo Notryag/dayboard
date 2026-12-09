@@ -9,22 +9,20 @@ from uuid import uuid4
 
 import pytest
 
-from agent_platform.application import CommandSubmissionService
-from agent_platform.core import (
-    AgentRun,
-    AgentRunEvent,
-    AgentRunEventCategory,
-    AgentRunStatus,
+from dayboard.app.command_submission_service import CommandSubmissionService
+from dayboard.domain.conversations import (
     ConversationRole,
     ConversationThread,
     ConversationThreadStatus,
-    ConversationArchivedError,
-    IdempotencyClaim,
-    IdempotencyConflictError,
-    IdempotencyRecord,
-    InteractionConflictError,
-    UserContext,
 )
+from dayboard.domain.errors import (
+    ConversationArchivedError,
+    IdempotencyConflictError,
+    InteractionConflictError,
+)
+from dayboard.domain.idempotency import IdempotencyClaim, IdempotencyRecord
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
 
 
 def _context() -> UserContext:

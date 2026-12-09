@@ -1,9 +1,9 @@
-"""SQLAlchemy Unit of Work for reusable application-platform stores."""
+"""SQLAlchemy stores sharing a transaction for conversation and Run writes."""
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from agent_platform.ports.conversations import ConversationStateStore, ConversationThreadStore
-from agent_platform.ports.idempotency import IdempotencyStore
-from agent_platform.ports.runs import RunEventStore, RunStore
+from dayboard.app.conversation_ports import ConversationStateStore, ConversationThreadStore
+from dayboard.app.idempotency_ports import IdempotencyStore
+from dayboard.app.run_ports import RunEventStore, RunStore
 
 from dayboard.db.conversation_repositories import (
     ConversationStateRepository,

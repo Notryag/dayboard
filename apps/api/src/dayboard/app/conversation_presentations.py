@@ -7,12 +7,12 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from agent_platform.core import (
+from dayboard.domain.conversations import (
     ConversationMessage,
     ConversationMessagePage,
     ConversationRole,
-    PresentationEnvelope,
 )
+from dayboard.domain.presentations import PresentationEnvelope
 from dayboard.app.schedule_queries import CalendarEntryView, TaskItemView
 
 

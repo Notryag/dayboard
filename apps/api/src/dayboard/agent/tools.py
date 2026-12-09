@@ -13,9 +13,9 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
-from agent_platform.core import AgentRunStatus
-from agent_platform.ports import PlatformUnitOfWork
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRunStatus
+from dayboard.app.run_unit_of_work import PlatformUnitOfWork
 from dayboard.app.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
 from dayboard.app.conversation_presentations import ScheduleResultPart
 from dayboard.composition.scheduling import build_scheduling_services

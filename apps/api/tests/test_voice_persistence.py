@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agent_platform.core import UserContext
+from dayboard.domain.identity import UserContext
 
 from dayboard.app.voice_ports import AudioInput, SpeechTranscriptionResult
 from dayboard.composition.voice import build_voice_service

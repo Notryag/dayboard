@@ -5,7 +5,8 @@ from collections.abc import AsyncIterator
 from uuid import UUID
 
 import structlog
-from agent_platform.core import AgentRun, AgentRunEvent, UserContext
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun, AgentRunEvent
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
 from north import RuntimeStreamEvent

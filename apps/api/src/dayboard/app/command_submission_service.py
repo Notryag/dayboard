@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from agent_platform.application.conversation_service import ConversationService
-from agent_platform.application.idempotency_service import IdempotencyService
-from agent_platform.application.run_service import AgentRunService
-from agent_platform.core.commands import CommandSubmission
-from agent_platform.core.conversations import ConversationRole
-from agent_platform.core.errors import IdempotencyTargetNotFoundError
-from agent_platform.core.identity import UserContext
-from agent_platform.ports.unit_of_work import PlatformUnitOfWork
+from dayboard.app.conversation_service import ConversationService
+from dayboard.app.idempotency_service import IdempotencyService
+from dayboard.app.run_service import AgentRunService
+from dayboard.domain.commands import CommandSubmission
+from dayboard.domain.conversations import ConversationRole
+from dayboard.domain.errors import IdempotencyTargetNotFoundError
+from dayboard.domain.identity import UserContext
+from dayboard.app.run_unit_of_work import PlatformUnitOfWork
 
 
 class CommandSubmissionService:
@@ -19,7 +19,11 @@ class CommandSubmissionService:
 
     def __init__(self, unit_of_work: PlatformUnitOfWork) -> None:
         self.unit_of_work = unit_of_work
-        self.conversations = ConversationService(unit_of_work)
+        self.conversations = ConversationService(
+            threads=unit_of_work.threads,
+            events=unit_of_work.events,
+            states=unit_of_work.states,
+        )
         self.runs = AgentRunService(unit_of_work)
         self.idempotency = IdempotencyService(unit_of_work)
 
