@@ -9,10 +9,6 @@ export type CalendarEntryChoiceInteraction = Extract<
   ClarificationInteraction,
   { type: "calendar_entry_choice" }
 >;
-export type SuggestedChoiceInteraction = Extract<
-  ClarificationInteraction,
-  { type: "suggested_choice" }
->;
 
 export type ClarificationChoiceResponse = ClarificationChoice;
 

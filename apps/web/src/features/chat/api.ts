@@ -6,13 +6,7 @@ import type {
   CommandRun,
   ConversationMessagePage,
   ConversationThread,
-  ThreadCreate,
 } from "@/lib/api/types";
-
-export async function createThread(body: ThreadCreate = {}): Promise<ConversationThread> {
-  const { data } = await apiClient.POST("/api/threads", { body });
-  return requireApiData(data);
-}
 
 export async function getPrimaryConversation(): Promise<ConversationThread> {
   const { data } = await apiClient.PUT("/api/conversation");

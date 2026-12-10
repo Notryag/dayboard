@@ -206,10 +206,6 @@ async def test_password_reset_is_private_single_use_and_revokes_sessions(
     )
     mailer = RecordingPasswordResetMailer()
 
-    async def override_session() -> AsyncIterator[AsyncSession]:
-        yield db_session
-
-    app.dependency_overrides[get_session] = override_session
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_password_reset_mailer] = lambda: mailer
     try:

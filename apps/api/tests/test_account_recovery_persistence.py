@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.api.auth import _account_for_login, _login_credential_snapshot
 from dayboard.app.account_recovery import AccountRecoveryService, token_digest
-from dayboard.composition.account_recovery import build_account_recovery_services
-from dayboard.db.account_recovery_uow import SqlAlchemyAccountRecoveryUnitOfWork
+from dayboard.composition.account_recovery import build_account_recovery_service
+from dayboard.db.account_recovery_repository import AccountRecoveryRepository
 from dayboard.db.models import (
     PasswordResetTokenRow,
     UserCredentialRow,
@@ -45,10 +45,10 @@ async def _create_password_account(db_session: AsyncSession) -> UserRow:
 
 
 async def _issue_reset(db_session: AsyncSession, user: UserRow) -> str:
-    scope = build_account_recovery_services(db_session)
-    issued = await scope.recovery.issue_token(user.email or "", ttl_seconds=900)
+    service = build_account_recovery_service(db_session)
+    issued = await service.issue_token(user.email or "", ttl_seconds=900)
     assert issued is not None
-    await scope.unit_of_work.commit()
+    await db_session.commit()
     return issued.raw_token
 
 
@@ -59,11 +59,9 @@ async def test_password_reset_token_is_consumed_once_under_concurrency(
     raw_token = await _issue_reset(db_session, user)
 
     async def attempt_reset(password: str) -> tuple[str, bool]:
-        async with SessionLocal() as session:
-            unit_of_work = SqlAlchemyAccountRecoveryUnitOfWork(session)
-            service = AccountRecoveryService(unit_of_work, FastPasswordHasher())
+        async with SessionLocal.begin() as session:
+            service = AccountRecoveryService(AccountRecoveryRepository(session), FastPasswordHasher())
             changed = await service.reset_password(raw_token, password)
-            await unit_of_work.commit()
             return password, changed
 
     results = await asyncio.wait_for(
@@ -88,24 +86,19 @@ async def test_token_issue_and_confirm_share_user_first_lock_order(
     old_token = await _issue_reset(db_session, user)
 
     async def confirm_old_token() -> bool:
-        async with SessionLocal() as session:
-            unit_of_work = SqlAlchemyAccountRecoveryUnitOfWork(session)
-            service = AccountRecoveryService(unit_of_work, FastPasswordHasher())
-            changed = await service.reset_password(old_token, "confirmed-password")
-            await unit_of_work.commit()
-            return changed
+        async with SessionLocal.begin() as session:
+            service = AccountRecoveryService(AccountRecoveryRepository(session), FastPasswordHasher())
+            return await service.reset_password(old_token, "confirmed-password")
 
     async def issue_new_token() -> str:
-        async with SessionLocal() as session:
-            unit_of_work = SqlAlchemyAccountRecoveryUnitOfWork(session)
+        async with SessionLocal.begin() as session:
             service = AccountRecoveryService(
-                unit_of_work,
+                AccountRecoveryRepository(session),
                 FastPasswordHasher(),
                 token_factory=lambda: "replacement-token",
             )
             issued = await service.issue_token(user.email or "", ttl_seconds=900)
             assert issued is not None
-            await unit_of_work.commit()
             return issued.raw_token
 
     confirmed, replacement_token = await asyncio.wait_for(
@@ -139,20 +132,19 @@ async def test_account_recovery_failure_rolls_back_password_token_and_sessions(
     db_session.add(active_session)
     await db_session.commit()
 
-    async with SessionLocal() as failing_session:
-        unit_of_work = SqlAlchemyAccountRecoveryUnitOfWork(failing_session)
-        original_consume = unit_of_work.recovery.consume_active_token
+    with pytest.raises(RuntimeError, match="simulated persistence failure"):
+        async with SessionLocal.begin() as failing_session:
+            recovery = AccountRecoveryRepository(failing_session)
+            original_consume = recovery.consume_active_token
 
-        async def fail_after_updates(**kwargs):
-            changed = await original_consume(**kwargs)
-            assert changed is True
-            raise RuntimeError("simulated persistence failure")
+            async def fail_after_updates(**kwargs):
+                changed = await original_consume(**kwargs)
+                assert changed is True
+                raise RuntimeError("simulated persistence failure")
 
-        unit_of_work.recovery.consume_active_token = fail_after_updates  # type: ignore[method-assign]
-        service = AccountRecoveryService(unit_of_work, FastPasswordHasher())
-        with pytest.raises(RuntimeError, match="simulated persistence failure"):
+            recovery.consume_active_token = fail_after_updates  # type: ignore[method-assign]
+            service = AccountRecoveryService(recovery, FastPasswordHasher())
             await service.reset_password(raw_token, "new-password")
-        await unit_of_work.rollback()
 
     async with SessionLocal() as verification_session:
         token = await verification_session.scalar(select(PasswordResetTokenRow))
@@ -183,17 +175,18 @@ async def test_password_reset_invalidates_an_unlocked_login_snapshot(
     user = await _create_password_account(db_session)
     raw_token = await _issue_reset(db_session, user)
 
-    async with SessionLocal() as login_session, SessionLocal() as reset_session:
+    async with SessionLocal() as login_session:
         snapshot = await _login_credential_snapshot(login_session, user.email or "")
         assert snapshot == (user.id, "test-hash:old-password")
         await login_session.rollback()
 
         async def reset_password() -> bool:
-            unit_of_work = SqlAlchemyAccountRecoveryUnitOfWork(reset_session)
-            service = AccountRecoveryService(unit_of_work, FastPasswordHasher())
-            changed = await service.reset_password(raw_token, "new-password")
-            await unit_of_work.commit()
-            return changed
+            async with SessionLocal.begin() as session:
+                service = AccountRecoveryService(
+                    AccountRecoveryRepository(session),
+                    FastPasswordHasher(),
+                )
+                return await service.reset_password(raw_token, "new-password")
 
         assert await asyncio.wait_for(reset_password(), timeout=1) is True
         assert await _account_for_login(login_session, snapshot[0], snapshot[1]) is None

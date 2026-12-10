@@ -34,11 +34,3 @@ class AccountRecoveryStore(Protocol):
         password_hash: str,
         used_at: datetime,
     ) -> bool: ...
-
-
-class AccountRecoveryUnitOfWork(Protocol):
-    recovery: AccountRecoveryStore
-
-    async def commit(self) -> None: ...
-
-    async def rollback(self) -> None: ...

@@ -7,10 +7,7 @@ from hashlib import sha256
 import secrets
 from uuid import UUID
 
-from dayboard.app.account_recovery_ports import (
-    AccountRecoveryUnitOfWork,
-    PasswordHasher,
-)
+from dayboard.app.account_recovery_ports import AccountRecoveryStore, PasswordHasher
 
 
 def token_digest(token: str) -> str:
@@ -31,14 +28,13 @@ class IssuedPasswordReset:
 class AccountRecoveryService:
     def __init__(
         self,
-        unit_of_work: AccountRecoveryUnitOfWork,
+        recovery: AccountRecoveryStore,
         password_hasher: PasswordHasher,
         *,
         clock: Callable[[], datetime] = utc_now,
         token_factory: Callable[[], str] = lambda: secrets.token_urlsafe(32),
     ) -> None:
-        self.unit_of_work = unit_of_work
-        self.recovery = unit_of_work.recovery
+        self.recovery = recovery
         self.password_hasher = password_hasher
         self.clock = clock
         self.token_factory = token_factory

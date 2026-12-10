@@ -38,19 +38,6 @@ class FakeAccountRecoveryStore:
         return True
 
 
-class FakeAccountRecoveryUnitOfWork:
-    def __init__(self, events: list[str]) -> None:
-        self.recovery = FakeAccountRecoveryStore(events)
-        self.commit_count = 0
-        self.rollback_count = 0
-
-    async def commit(self) -> None:
-        self.commit_count += 1
-
-    async def rollback(self) -> None:
-        self.rollback_count += 1
-
-
 class FakePasswordHasher:
     def __init__(self, events: list[str]) -> None:
         self.events = events
@@ -62,22 +49,22 @@ class FakePasswordHasher:
 
 def build_service(
     events: list[str],
-) -> tuple[AccountRecoveryService, FakeAccountRecoveryUnitOfWork]:
-    unit_of_work = FakeAccountRecoveryUnitOfWork(events)
+) -> tuple[AccountRecoveryService, FakeAccountRecoveryStore]:
+    recovery = FakeAccountRecoveryStore(events)
     return (
         AccountRecoveryService(
-            unit_of_work,
+            recovery,
             FakePasswordHasher(events),
             clock=lambda: FIXED_NOW,
             token_factory=lambda: "fixed-reset-token",
         ),
-        unit_of_work,
+        recovery,
     )
 
 
-async def test_issue_token_normalizes_identity_without_committing() -> None:
+async def test_issue_token_normalizes_identity_and_stores_digest() -> None:
     events: list[str] = []
-    service, unit_of_work = build_service(events)
+    service, recovery = build_service(events)
 
     issued = await service.issue_token("  USER@Example.COM ", ttl_seconds=900)
 
@@ -85,31 +72,27 @@ async def test_issue_token_normalizes_identity_without_committing() -> None:
     assert issued.user_id == USER_ID
     assert issued.recipient == "user@example.com"
     assert issued.raw_token == "fixed-reset-token"
-    assert unit_of_work.recovery.replacement == {
+    assert recovery.replacement == {
         "email": "user@example.com",
         "token_hash": token_digest("fixed-reset-token"),
         "expires_at": FIXED_NOW + timedelta(seconds=900),
     }
     assert events == ["replace_token"]
-    assert unit_of_work.commit_count == 0
-    assert unit_of_work.rollback_count == 0
 
 
-async def test_reset_hashes_before_store_and_leaves_transaction_to_api() -> None:
+async def test_reset_hashes_password_before_writing() -> None:
     events: list[str] = []
-    service, unit_of_work = build_service(events)
+    service, recovery = build_service(events)
 
     changed = await service.reset_password("raw-token", "replacement-password")
 
     assert changed is True
     assert events == ["hash_password", "consume_token"]
-    assert unit_of_work.recovery.consumption == {
+    assert recovery.consumption == {
         "token_hash": token_digest("raw-token"),
         "password_hash": "hashed:replacement-password",
         "used_at": FIXED_NOW,
     }
-    assert unit_of_work.commit_count == 0
-    assert unit_of_work.rollback_count == 0
 
 
 async def test_issue_token_rejects_non_positive_ttl_before_storage() -> None:
