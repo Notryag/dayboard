@@ -82,7 +82,7 @@ Dayboard 的 Run driver 实现 `RunExecutionDriver`，调用 North，并将执�
 
 ## 源码依赖方向
 
-下面的箭头表示源码导入，而不是运行时回调或数据流。外层入口和 adapter 依赖内层契约。Composition 是连接具体 SQLAlchemy、North、settings 和 provider 实现的唯一通用位置。序列化的 Agent tool boundary 也是外层入口，并且可以为一次 tool transaction 请求一个已组装的 Scheduling scope。
+下面的箭头表示源码导入，而不是运行时回调或数据流。外层入口和 adapter 依赖内层契约。Composition 连接具体的 SQLAlchemy、North、settings 和 provider 实现。Agent 工具为一次序列化写入管理 session 的提交与回滚。
 
 ```mermaid
 flowchart TD
@@ -137,7 +137,7 @@ dayboard.integrations  ASR and external provider adapters
 
 Dayboard 的组合根为会话、Run 和幂等服务注入各自使用的 store。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 提交同一事务中的写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`dayboard.composition.commands` 组装命令服务，`dayboard.composition.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
 
-Dayboard scheduling 使用独立的 product-owned Unit of Work。`SchedulingService` 和 `ScheduleQueryService` 只依赖 scheduling store ports 和 domain objects；SQLAlchemy row mapping 留在 `dayboard.db`。Calendar/task writes 与对应的 Reminder Outbox replacement 通过 `SqlAlchemySchedulingUnitOfWork` 共享一个 `AsyncSession`。application service 从不 commit。API 在一次完整的 direct mutation 后 commit，而序列化 Agent tool boundary 只有在其 receipt 和 presentation artifact 构建完成后才 commit；任一边界失败都会回滚整个 transaction。不存在 `SchedulingService(session)` compatibility constructor。
+`ScheduleQueryService` 使用日历和任务 store。`SchedulingService` 另外使用 Reminder Outbox store，写入相关 repository 共用一个 `AsyncSession`。API 在一次完整的直接写入后提交。Agent 工具在业务数据、回执和展示卡片全部写入后提交，失败时回滚整个事务。SQLAlchemy row mapping 留在 `dayboard.db`。
 
 Reminder inbox 和 delivery processing 通过 delivery 和 source-projection ports 接收 domain snapshots。`dayboard.composition` 将两个 repository 绑定到同一个 SQLAlchemy session。API 写入口和 Worker 使用 `SessionLocal.begin()` 开启短事务，正常退出时提交，发生异常时回滚。 Due processing 首先读取 candidate deliveries，按稳定顺序锁定 user-scoped source rows，然后才 claim 仍然到期的 Reminder rows。这与 Scheduling 的 source-then-delivery lock order 一致，使并发 rescheduling 具备线性化语义，而不会把旧 reminder 与尚未提交的新 source 混在一起。Source checking 以及向 `delivered`、`expired` 或 `cancelled` 的 transitions 在一个短 database transaction 中完成。跨越外部 notification provider 时不会持有 transaction；未来的 Web Push adapter 必须在网络投递前 commit claim，并在第二个 transaction 中完成结果。仅属于 queue 的 states 不会暴露为 inbox entries。
 

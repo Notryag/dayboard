@@ -131,15 +131,14 @@ class ConversationService:
         content: str,
         presentation: PresentationEnvelope | None,
     ) -> ConversationMessage:
-        event = await self.events.append_message_once(
+        return await self.append_message(
             context,
             thread_id=thread_id,
             run_id=run_id,
             role=ConversationRole.assistant,
             content=content,
-            extension=_presentation_extension(presentation),
+            presentation=presentation,
         )
-        return _message_from_event(event)
 
     async def get_assistant_message_for_run(
         self,

@@ -104,7 +104,7 @@ domain
 - **用途：** Dayboard prompt、model-visible tools、dynamic binding、North assembly、stream projection、compact receipts、presentation artifacts 和 Run execution bridge。
 - **负责：** scheduling language policy，以及 North runtime output 到应用层 execution outcomes 的转换。
 - **公共契约：** Agent factory、`DayboardRunExecutionDriver`、result projectors、tool schemas。
-- **允许的依赖：** North、Dayboard app/domain/tool contracts。Serialized tool construction 属于外层 boundary，可以请求 composed Scheduling scope。
+- **允许的依赖：** North、Dayboard app/domain/tool contracts。序列化工具入口通过 composition 构造调度服务。
 - **禁止的依赖：** 由 North 拥有 Dayboard scheduling semantics；Run driver 导入 API、db、settings 或 composition。
 - **事务所有者：** 每个 serialized write tool 只有在其 compact receipt 和 UI artifact 成功构造后才 commit。
 - **不变量：** model-visible receipts 包含 local product time；complete UTC entities 保留在 UI artifacts 中，永远不会进入同一 model context。

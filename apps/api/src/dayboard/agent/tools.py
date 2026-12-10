@@ -18,7 +18,6 @@ from dayboard.domain.runs import AgentRunStatus
 from dayboard.app.run_unit_of_work import RunUnitOfWork
 from dayboard.app.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
 from dayboard.app.conversation_presentations import ScheduleResultPart
-from dayboard.composition.scheduling import build_scheduling_services
 from dayboard.agent.clarification_candidates import RunClarificationCandidates
 from dayboard.domain.calendar import Reminder
 from dayboard.domain.tasks import TaskStatus
@@ -266,7 +265,6 @@ def build_scheduling_tools(
     and run identity stay server-owned and are captured by these closures.
     """
     tool_lock = session_lock or asyncio.Lock()
-    scheduling_scope = build_scheduling_services(session)
 
     def serialize_tool(function, write_schema=None):
         async def serialized(**kwargs):
@@ -285,7 +283,7 @@ def build_scheduling_tools(
                         )
                         for receipt in await load_run_receipts(run_unit_of_work.events, context, run_id):
                             if receipt.operation_key == receipt_key:
-                                await scheduling_scope.unit_of_work.commit()
+                                await session.commit()
                                 part = receipt.part
                                 return receipt.content, {
                                     "type": "schedule_item_result",
@@ -307,10 +305,10 @@ def build_scheduling_tools(
                             ),
                         )
                         await save_run_receipt(run_unit_of_work, context, run, receipt)
-                    await scheduling_scope.unit_of_work.commit()
+                    await session.commit()
                     return result
                 except BaseException:
-                    await scheduling_scope.unit_of_work.rollback()
+                    await session.rollback()
                     raise
 
         return serialized

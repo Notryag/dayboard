@@ -12,7 +12,7 @@ from dayboard.domain.identity import UserContext
 
 from dayboard.app.reminders import ReminderService
 from dayboard.composition.reminders import build_reminder_service
-from dayboard.composition.scheduling import build_scheduling_services
+from dayboard.composition.scheduling import build_scheduling_service
 from dayboard.db.models import CalendarEntryRow, ReminderDeliveryRow
 from dayboard.db.reminder_repositories import ReminderDeliveryRepository, ReminderSourceRepository
 from dayboard.db.repositories import CalendarEntryRepository
@@ -54,9 +54,9 @@ async def _create_due_reminder(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> CalendarEntry:
-    scheduling = build_scheduling_services(db_session)
+    scheduling = build_scheduling_service(db_session)
     start = datetime.now(UTC) + timedelta(minutes=5)
-    entry = await scheduling.scheduling.create_calendar_entry(
+    entry = await scheduling.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="事务边界提醒",
@@ -65,7 +65,7 @@ async def _create_due_reminder(
             reminder=Reminder(offset="PT10M"),
         ),
     )
-    await scheduling.unit_of_work.commit()
+    await db_session.commit()
     return entry
 
 

@@ -7,17 +7,23 @@ from zoneinfo import ZoneInfo
 
 from dayboard.domain.identity import UserContext
 
-from dayboard.app.scheduling_ports import SchedulingUnitOfWork
+from dayboard.app.scheduling_ports import CalendarEntryStore, ReminderScheduleStore, TaskItemStore
 from dayboard.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind
 from dayboard.domain.reminders import CALENDAR_REMINDER_DELIVERY_GRACE, ReminderSourceType
 from dayboard.domain.tasks import TaskItem, TaskItemCreate, TaskItemUpdate, TaskStatus
 
 
 class SchedulingService:
-    def __init__(self, unit_of_work: SchedulingUnitOfWork) -> None:
-        self.calendar_entries = unit_of_work.calendar_entries
-        self.task_items = unit_of_work.task_items
-        self.reminders = unit_of_work.reminders
+    def __init__(
+        self,
+        *,
+        calendar_entries: CalendarEntryStore,
+        task_items: TaskItemStore,
+        reminders: ReminderScheduleStore,
+    ) -> None:
+        self.calendar_entries = calendar_entries
+        self.task_items = task_items
+        self.reminders = reminders
 
     async def _sync_calendar_reminder(
         self,

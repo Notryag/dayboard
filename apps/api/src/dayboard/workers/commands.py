@@ -37,7 +37,7 @@ async def execute_command_run(
                 key_prefix="dayboard:run-stream",
             ),
         )
-        run = await scope.platform.runs.get_run_for_worker(resolved_run_id)
+        run = await scope.coordinator.runs.get_run_for_worker(resolved_run_id)
         if run is None:
             raise LookupError(f"Run {resolved_run_id} not found")
         context = UserContext(
@@ -45,7 +45,7 @@ async def execute_command_run(
             timezone=settings.default_timezone,
             locale=settings.default_locale,
         )
-        await scope.execute(context, resolved_run_id)
+        await scope.coordinator.execute(context, resolved_run_id, scope.driver)
 
 
 async def startup(ctx: dict[str, Any]) -> None:

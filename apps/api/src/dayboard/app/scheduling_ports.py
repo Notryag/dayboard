@@ -246,18 +246,3 @@ class ReminderScheduleStore(Protocol):
         payload: dict[str, object] | None = None,
         channel: str = "in_app",
     ) -> None: ...
-
-
-class ScheduleStores(Protocol):
-    calendar_entries: CalendarEntryStore
-    task_items: TaskItemStore
-
-
-class SchedulingUnitOfWork(ScheduleStores, Protocol):
-    """Scheduling stores that participate in one atomic transaction."""
-
-    reminders: ReminderScheduleStore
-
-    async def commit(self) -> None: ...
-
-    async def rollback(self) -> None: ...

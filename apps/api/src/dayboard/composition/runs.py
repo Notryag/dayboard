@@ -1,4 +1,4 @@
-"""Composition for one Dayboard North execution driver and its Platform scope."""
+"""Compose the Run coordinator and North driver for a worker job."""
 
 from __future__ import annotations
 
@@ -22,22 +22,17 @@ from dayboard.agent.run_execution import (
     RunExecutorFactory,
 )
 from dayboard.app.provider_usage_ports import ProviderUsageSettlementPort
-from dayboard.composition.platform import (
-    PlatformServiceScope,
-    build_platform_services,
-    open_runtime_event_service,
-)
+from dayboard.app.run_execution_coordinator import RunExecutionCoordinator
+from dayboard.composition.platform import open_runtime_event_service
 from dayboard.composition.provider_usage import build_provider_usage_settlement
 from dayboard.config import Settings, get_settings
+from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
 
 
 @dataclass(frozen=True, slots=True)
 class RunExecutionScope:
-    platform: PlatformServiceScope
+    coordinator: RunExecutionCoordinator
     driver: DayboardRunExecutionDriver
-
-    async def execute(self, context: UserContext, run_id: UUID) -> None:
-        await self.platform.execution.execute(context, run_id, self.driver)
 
 
 def build_dayboard_agent_factory(
@@ -81,12 +76,13 @@ def build_run_execution_scope(
 ) -> RunExecutionScope:
     resolved_settings = settings or get_settings()
     session_lock = asyncio.Lock()
-    platform = build_platform_services(session)
+    unit_of_work = SqlAlchemyRunUnitOfWork(session)
+    coordinator = RunExecutionCoordinator(unit_of_work)
     clarification_candidates = RunClarificationCandidates()
     driver = DayboardRunExecutionDriver(
-        unit_of_work=platform.unit_of_work,
-        conversations=platform.conversations,
-        runs=platform.runs,
+        unit_of_work=unit_of_work,
+        conversations=coordinator.conversations,
+        runs=coordinator.runs,
         budget_guard=budget_guard or ProviderBudgetGuard(resolved_settings),
         provider_usage=provider_usage or build_provider_usage_settlement(),
         open_event_service=open_runtime_event_service,
@@ -96,7 +92,7 @@ def build_run_execution_scope(
             checkpointer=checkpointer,
             session_lock=session_lock,
             clarification_candidates=clarification_candidates,
-            run_unit_of_work=platform.unit_of_work,
+            run_unit_of_work=unit_of_work,
         ),
         model_name=resolved_settings.agent_model_name,
         stream_bridge=stream_bridge,
@@ -105,6 +101,6 @@ def build_run_execution_scope(
         clarification_candidates=clarification_candidates,
     )
     return RunExecutionScope(
-        platform=platform,
+        coordinator=coordinator,
         driver=driver,
     )

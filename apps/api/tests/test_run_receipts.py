@@ -8,42 +8,46 @@ from dayboard.agent.tools import build_scheduling_tools
 from dayboard.app.conversation_presentations import dayboard_presentation_parts
 from dayboard.app.run_receipts import load_run_receipts, RECEIPT_EVENT
 from dayboard.app.run_recovery import recover_stale_running_runs
-from dayboard.composition.platform import build_platform_services
+from dayboard.app.command_submission_service import CommandSubmissionService
+from dayboard.composition.platform import build_conversation_service, build_run_service
+from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
+from dayboard.db.run_repositories import AgentRunEventRepository
 from dayboard.db.models import AgentRunEventRow, AgentRunRow, TaskItemRow
 from dayboard.db.session import SessionLocal
 
 
 async def running_tools(session, context):
-    platform = build_platform_services(session)
-    thread = await platform.conversations.create_thread(context)
-    run = await platform.runs.create_run(
+    thread = await build_conversation_service(session).create_thread(context)
+    runs = build_run_service(session)
+    run = await runs.create_run(
         context, thread_id=thread.id, first_human_message="创建任务"
     )
-    await platform.runs.mark_running(context, run)
+    await runs.mark_running(context, run)
     await session.commit()
+    unit_of_work = SqlAlchemyRunUnitOfWork(session)
     tools = build_scheduling_tools(
         session=session,
         context=context,
         run_id=run.id,
-        run_unit_of_work=platform.unit_of_work,
+        run_unit_of_work=unit_of_work,
     )
-    return platform, run, next(tool for tool in tools if tool.name == "create_task_item")
+    return unit_of_work, run, next(tool for tool in tools if tool.name == "create_task_item")
 
 
 async def test_write_receipt_and_card_are_durable_before_stream_and_replay_is_once(
     db_session, user_context
 ):
-    platform, run, tool = await running_tools(db_session, user_context)
+    unit_of_work, run, tool = await running_tools(db_session, user_context)
     first = await tool.ainvoke({"title": "整理资料"})
     second = await tool.ainvoke({"title": "整理资料"})
     assert first == second
-    receipts = await load_run_receipts(platform.unit_of_work.events, user_context, run.id)
+    receipts = await load_run_receipts(unit_of_work.events, user_context, run.id)
     assert len(receipts) == 1
     assert receipts[0].part.item.value.title == "整理资料"
     async with SessionLocal() as other:
-        stored = build_platform_services(other)
-        receipts = await load_run_receipts(stored.unit_of_work.events, user_context, run.id)
-        message = await stored.conversations.get_assistant_message_for_run(user_context, run.id)
+        receipts = await load_run_receipts(AgentRunEventRepository(other), user_context, run.id)
+        conversations = build_conversation_service(other)
+        message = await conversations.get_assistant_message_for_run(user_context, run.id)
         assert len(receipts) == 1
         assert (
             dayboard_presentation_parts(message.presentation)[0]["item"]["value"]["title"]
@@ -56,7 +60,7 @@ async def test_write_receipt_and_card_are_durable_before_stream_and_replay_is_on
 async def test_receipt_failure_rolls_back_the_business_write(
     db_session, user_context, monkeypatch, failure_stage
 ):
-    platform, run, tool = await running_tools(db_session, user_context)
+    unit_of_work, run, tool = await running_tools(db_session, user_context)
 
     async def fail_receipt(*args, **kwargs):
         raise RuntimeError("receipt unavailable")
@@ -70,27 +74,26 @@ async def test_receipt_failure_rolls_back_the_business_write(
     with pytest.raises(RuntimeError, match="receipt unavailable"):
         await tool.ainvoke({"title": "不能留下孤立任务"})
     assert list(await db_session.scalars(select(TaskItemRow))) == []
-    assert await load_run_receipts(platform.unit_of_work.events, user_context, run.id) == []
+    assert await load_run_receipts(unit_of_work.events, user_context, run.id) == []
 
 
 async def test_concurrent_retries_commit_only_one_receipt(db_session, user_context):
-    platform, run, _ = await running_tools(db_session, user_context)
+    unit_of_work, run, _ = await running_tools(db_session, user_context)
 
     async def write():
         async with SessionLocal() as session:
-            other = build_platform_services(session)
             tools = build_scheduling_tools(
                 session=session,
                 context=user_context,
                 run_id=run.id,
-                run_unit_of_work=other.unit_of_work,
+                run_unit_of_work=SqlAlchemyRunUnitOfWork(session),
             )
             tool = next(tool for tool in tools if tool.name == "create_task_item")
             return await tool.ainvoke({"title": "并发重试"})
 
     first, second = await asyncio.gather(write(), write())
     assert first == second
-    assert len(await load_run_receipts(platform.unit_of_work.events, user_context, run.id)) == 1
+    assert len(await load_run_receipts(unit_of_work.events, user_context, run.id)) == 1
     assert len(list(await db_session.scalars(select(TaskItemRow)))) == 1
 
 
@@ -110,7 +113,7 @@ async def test_model_failure_retains_committed_card_without_a_stream_event(
             session=db_session,
             context=user_context,
             run_id=created.run_id,
-            run_unit_of_work=scope.platform.unit_of_work,
+            run_unit_of_work=scope.coordinator.unit_of_work,
         )
         tool = next(tool for tool in tools if tool.name == "create_task_item")
         await tool.ainvoke({"title": "失败前已完成"})
@@ -124,10 +127,11 @@ async def test_model_failure_retains_committed_card_without_a_stream_event(
         ),
         executor_factory=fake_executor_factory(fail_after_write),
     )
-    created = await scope.platform.submissions.submit(user_context, input_message="创建两个任务")
+    submissions = CommandSubmissionService(scope.coordinator.unit_of_work)
+    created = await submissions.submit(user_context, input_message="创建两个任务")
     with pytest.raises(RuntimeError, match="model disconnected"):
-        await scope.execute(user_context, created.run_id)
-    message = await scope.platform.conversations.get_assistant_message_for_run(
+        await scope.coordinator.execute(user_context, created.run_id, scope.driver)
+    message = await scope.coordinator.conversations.get_assistant_message_for_run(
         user_context, created.run_id
     )
     assert (
@@ -139,7 +143,7 @@ async def test_model_failure_retains_committed_card_without_a_stream_event(
 async def test_recovery_rebuilds_cards_from_receipts_without_stream_projection(
     db_session, user_context
 ):
-    platform, run, tool = await running_tools(db_session, user_context)
+    _, run, tool = await running_tools(db_session, user_context)
     await tool.ainvoke({"title": "已完成的第一步"})
     # Remove the derived message to prove recovery uses the durable receipt.
     await db_session.execute(
@@ -156,16 +160,18 @@ async def test_recovery_rebuilds_cards_from_receipts_without_stream_projection(
         )
     )
     await db_session.commit()
+    runs = build_run_service(db_session)
+    conversations = build_conversation_service(db_session)
     kwargs = dict(
         updated_before=datetime.now(UTC) - timedelta(minutes=10),
         timezone="Asia/Shanghai",
         locale="zh-CN",
-        conversations=platform.conversations,
+        conversations=conversations,
     )
-    assert await recover_stale_running_runs(platform.runs, **kwargs) == [run.id]
+    assert await recover_stale_running_runs(runs, **kwargs) == [run.id]
     await db_session.commit()
-    assert await recover_stale_running_runs(platform.runs, **kwargs) == []
-    message = await platform.conversations.get_assistant_message_for_run(user_context, run.id)
+    assert await recover_stale_running_runs(runs, **kwargs) == []
+    message = await conversations.get_assistant_message_for_run(user_context, run.id)
     assert "部分操作已完成" in message.content
     assert "避免重复提交" in message.content
     assert (
@@ -175,8 +181,8 @@ async def test_recovery_rebuilds_cards_from_receipts_without_stream_projection(
 
 
 async def test_cancelled_run_cannot_commit_a_late_write(db_session, user_context):
-    platform, run, tool = await running_tools(db_session, user_context)
-    await platform.runs.mark_cancelled(user_context, run)
+    _, run, tool = await running_tools(db_session, user_context)
+    await build_run_service(db_session).mark_cancelled(user_context, run)
     await db_session.commit()
     with pytest.raises(asyncio.CancelledError):
         await tool.ainvoke({"title": "取消后不能创建"})
@@ -188,7 +194,7 @@ async def test_cancellation_waits_for_atomic_write_and_receipt(
 ):
     from dayboard.app.run_receipts import save_run_receipt
 
-    platform, run, tool = await running_tools(db_session, user_context)
+    unit_of_work, run, tool = await running_tools(db_session, user_context)
     entered = asyncio.Event()
     release = asyncio.Event()
 
@@ -201,9 +207,9 @@ async def test_cancellation_waits_for_atomic_write_and_receipt(
 
     async def cancel():
         async with SessionLocal() as session:
-            other = build_platform_services(session)
-            latest = await other.runs.get_run_for_update(user_context, run.id)
-            assert await other.runs.mark_cancelled(user_context, latest)
+            runs = build_run_service(session)
+            latest = await runs.get_run_for_update(user_context, run.id)
+            assert await runs.mark_cancelled(user_context, latest)
             await session.commit()
 
     writing = asyncio.create_task(tool.ainvoke({"title": "取消前已完成"}))
@@ -224,7 +230,7 @@ async def test_cancellation_waits_for_atomic_write_and_receipt(
         await asyncio.gather(
             *(task for task in [writing, cancelling] if task), return_exceptions=True
         )
-    receipts = await load_run_receipts(platform.unit_of_work.events, user_context, run.id)
+    receipts = await load_run_receipts(unit_of_work.events, user_context, run.id)
     assert len(receipts) == 1
-    events = await platform.runs.list_events(user_context, run.id)
+    events = await build_run_service(db_session).list_events(user_context, run.id)
     assert sum(event.event_type == RECEIPT_EVENT for event in events) == 1

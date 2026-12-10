@@ -122,7 +122,7 @@ async def test_command_service_records_provider_usage(
 
     request = CommandRequest(message="安排会议")
     run_id = await service.create_command_run(user_context, request)
-    await scope.execute(user_context, run_id)
+    await scope.coordinator.execute(user_context, run_id, scope.driver)
     records = await ProviderUsageRepository(db_session).list_for_run(
         user_context,
         run_id,
@@ -168,7 +168,7 @@ async def test_runtime_events_are_serialized_with_independent_sessions(
     service = build_command_service(db_session)
     request = CommandRequest(message="创建两个任务")
     run_id = await service.create_command_run(user_context, request)
-    await scope.execute(user_context, run_id)
+    await scope.coordinator.execute(user_context, run_id, scope.driver)
 
     from dayboard.composition.platform import build_run_service
 
@@ -225,7 +225,7 @@ async def test_model_lifecycle_is_audited_without_user_stream_publication(
     service = build_command_service(db_session)
     request = CommandRequest(message="安排会议")
     run_id = await service.create_command_run(user_context, request)
-    await scope.execute(user_context, run_id)
+    await scope.coordinator.execute(user_context, run_id, scope.driver)
 
     from dayboard.composition.platform import build_run_service
 
@@ -258,7 +258,7 @@ async def test_command_service_does_not_invent_missing_provider_usage(
 
     request = CommandRequest(message="安排会议")
     run_id = await service.create_command_run(user_context, request)
-    await scope.execute(user_context, run_id)
+    await scope.coordinator.execute(user_context, run_id, scope.driver)
 
     assert await ProviderUsageRepository(db_session).list_for_run(user_context, run_id) == []
 
@@ -288,7 +288,7 @@ async def test_command_service_settles_usage_when_invocation_does_not_return(
     run_id = await service.create_command_run(user_context, request)
 
     with pytest.raises(type(error)):
-        await scope.execute(user_context, run_id)
+        await scope.coordinator.execute(user_context, run_id, scope.driver)
 
     records = await ProviderUsageRepository(db_session).list_for_run(user_context, run_id)
     assert len(records) == 1
@@ -422,7 +422,7 @@ async def test_usage_failure_does_not_replace_completed_run(
         CommandRequest(message="安排会议"),
     )
 
-    await scope.execute(user_context, run_id)
+    await scope.coordinator.execute(user_context, run_id, scope.driver)
 
     run = await build_run_service(db_session).get_run(user_context, run_id)
     assert run is not None and run.status == AgentRunStatus.completed
@@ -463,7 +463,7 @@ async def test_usage_failure_does_not_replace_provider_exception(
     )
 
     with pytest.raises(ValueError, match="provider failed"):
-        await scope.execute(user_context, run_id)
+        await scope.coordinator.execute(user_context, run_id, scope.driver)
 
     run = await build_run_service(db_session).get_run(user_context, run_id)
     assert run is not None and run.status == AgentRunStatus.failed
@@ -512,7 +512,7 @@ async def test_budget_reconciliation_failure_does_not_replace_completed_run(
         CommandRequest(message="安排会议"),
     )
 
-    await scope.execute(user_context, run_id)
+    await scope.coordinator.execute(user_context, run_id, scope.driver)
 
     run = await build_run_service(db_session).get_run(user_context, run_id)
     records = await ProviderUsageRepository(db_session).list_for_run(user_context, run_id)

@@ -20,7 +20,7 @@ from dayboard.app.schedule_queries import (
 )
 from dayboard.composition.scheduling import (
     build_schedule_query_service,
-    build_scheduling_services,
+    build_scheduling_service,
 )
 from dayboard.db.session import get_session
 from dayboard.domain.calendar import CalendarTimingKind
@@ -185,8 +185,7 @@ async def cancel_calendar_entry_from_ui(
     session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
-    scope = build_scheduling_services(session)
-    service = scope.scheduling
+    service = build_scheduling_service(session)
     current = await service.get_calendar_entry(user_context, entry_id)
     if current is None:
         raise ApiProblem(
@@ -205,7 +204,7 @@ async def cancel_calendar_entry_from_ui(
             code="SCHEDULE_ITEM_CONFLICT",
             message="Calendar entry changed before this operation",
         )
-    await scope.unit_of_work.commit()
+    await session.commit()
     return CalendarEntryView.from_domain(entry)
 
 
@@ -216,8 +215,7 @@ async def complete_calendar_entry_from_ui(
     session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
-    scope = build_scheduling_services(session)
-    service = scope.scheduling
+    service = build_scheduling_service(session)
     current = await service.get_calendar_entry(user_context, entry_id)
     if current is None:
         raise ApiProblem(
@@ -238,7 +236,7 @@ async def complete_calendar_entry_from_ui(
             code="SCHEDULE_ITEM_CONFLICT",
             message="Calendar entry changed before this operation",
         )
-    await scope.unit_of_work.commit()
+    await session.commit()
     return CalendarEntryView.from_domain(entry)
 
 
@@ -249,8 +247,7 @@ async def reopen_calendar_entry_from_ui(
     session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
-    scope = build_scheduling_services(session)
-    service = scope.scheduling
+    service = build_scheduling_service(session)
     current = await service.get_calendar_entry(user_context, entry_id)
     if current is None:
         raise ApiProblem(
@@ -271,7 +268,7 @@ async def reopen_calendar_entry_from_ui(
             code="SCHEDULE_ITEM_CONFLICT",
             message="Calendar entry changed before this operation",
         )
-    await scope.unit_of_work.commit()
+    await session.commit()
     return CalendarEntryView.from_domain(entry)
 
 
@@ -282,8 +279,7 @@ async def update_calendar_entry_from_ui(
     session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
-    scope = build_scheduling_services(session)
-    service = scope.scheduling
+    service = build_scheduling_service(session)
     current = await service.get_calendar_entry(user_context, entry_id)
     if current is None:
         raise ApiProblem(
@@ -311,7 +307,7 @@ async def update_calendar_entry_from_ui(
             code="SCHEDULE_ITEM_CONFLICT",
             message="Calendar entry changed before this operation",
         )
-    await scope.unit_of_work.commit()
+    await session.commit()
     return CalendarEntryView.from_domain(entry)
 
 
@@ -322,8 +318,7 @@ async def _set_task_status_from_ui(
     session: AsyncSession,
     user_context: UserContext,
 ) -> TaskItemView:
-    scope = build_scheduling_services(session)
-    service = scope.scheduling
+    service = build_scheduling_service(session)
     current = await service.get_task_item(user_context, task_id)
     if current is None:
         raise ApiProblem(
@@ -345,7 +340,7 @@ async def _set_task_status_from_ui(
             code="SCHEDULE_ITEM_CONFLICT",
             message="Task item changed before this operation",
         )
-    await scope.unit_of_work.commit()
+    await session.commit()
     return TaskItemView.from_domain(task)
 
 
@@ -372,8 +367,7 @@ async def reopen_task_item_from_ui(
     session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> TaskItemView:
-    scope = build_scheduling_services(session)
-    service = scope.scheduling
+    service = build_scheduling_service(session)
     current = await service.get_task_item(user_context, task_id)
     if current is None:
         raise ApiProblem(
@@ -401,7 +395,7 @@ async def reopen_task_item_from_ui(
             code="SCHEDULE_ITEM_CONFLICT",
             message="Task item changed before this operation",
         )
-    await scope.unit_of_work.commit()
+    await session.commit()
     return TaskItemView.from_domain(task)
 
 
@@ -412,8 +406,7 @@ async def update_task_item_from_ui(
     session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> TaskItemView:
-    scope = build_scheduling_services(session)
-    service = scope.scheduling
+    service = build_scheduling_service(session)
     current = await service.get_task_item(user_context, task_id)
     if current is None:
         raise ApiProblem(
@@ -434,7 +427,7 @@ async def update_task_item_from_ui(
             code="SCHEDULE_ITEM_CONFLICT",
             message="Task item changed before this operation",
         )
-    await scope.unit_of_work.commit()
+    await session.commit()
     return TaskItemView.from_domain(task)
 
 

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel
 
 from dayboard.domain.identity import UserContext
-from dayboard.app.scheduling_ports import ScheduleStores
+from dayboard.app.scheduling_ports import CalendarEntryStore, TaskItemStore
 from dayboard.domain.calendar import CalendarEntry, CalendarTimingKind, Reminder
 from dayboard.domain.tasks import TaskItem, TaskStatus
 
@@ -113,9 +113,11 @@ def _exclusive_local_end_date(value: datetime, timezone: str) -> date:
 
 
 class ScheduleQueryService:
-    def __init__(self, stores: ScheduleStores) -> None:
-        self.calendar_entries = stores.calendar_entries
-        self.task_items = stores.task_items
+    def __init__(
+        self, *, calendar_entries: CalendarEntryStore, task_items: TaskItemStore
+    ) -> None:
+        self.calendar_entries = calendar_entries
+        self.task_items = task_items
 
     async def list_calendar_entries(
         self,

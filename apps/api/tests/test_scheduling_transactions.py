@@ -8,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.domain.identity import UserContext
 from dayboard.app.scheduling import SchedulingService
+from dayboard.composition.scheduling import build_scheduling_service
 from dayboard.db.models import CalendarEntryRow
-from dayboard.db.scheduling_uow import SqlAlchemySchedulingUnitOfWork
+from dayboard.db.repositories import CalendarEntryRepository, TaskItemRepository
+from dayboard.db.session import SessionLocal
 from dayboard.domain.calendar import CalendarEntryCreate, Reminder
 
 
@@ -27,15 +29,7 @@ async def test_scheduling_service_leaves_commit_to_outer_transaction(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    unit_of_work = SqlAlchemySchedulingUnitOfWork(db_session)
-    service = SchedulingService(unit_of_work)
-    commit_calls = 0
-
-    async def record_commit() -> None:
-        nonlocal commit_calls
-        commit_calls += 1
-
-    unit_of_work.commit = record_commit  # type: ignore[method-assign]
+    service = build_scheduling_service(db_session)
     start = datetime.now(UTC) + timedelta(days=1)
 
     entry = await service.create_calendar_entry(
@@ -49,16 +43,19 @@ async def test_scheduling_service_leaves_commit_to_outer_transaction(
     )
 
     assert entry.title == "外层事务提交"
-    assert commit_calls == 0
+    async with SessionLocal() as reader:
+        assert await reader.get(CalendarEntryRow, entry.id) is None
 
 
 async def test_reminder_failure_rolls_back_schedule_and_outbox_together(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    unit_of_work = SqlAlchemySchedulingUnitOfWork(db_session)
-    unit_of_work.reminders = FailingReminderScheduleStore()  # type: ignore[assignment]
-    service = SchedulingService(unit_of_work)
+    service = SchedulingService(
+        calendar_entries=CalendarEntryRepository(db_session),
+        task_items=TaskItemRepository(db_session),
+        reminders=FailingReminderScheduleStore(),
+    )
 
     with pytest.raises(ReminderWriteFailed):
         await service.create_calendar_entry(
@@ -71,7 +68,7 @@ async def test_reminder_failure_rolls_back_schedule_and_outbox_together(
             ),
         )
 
-    await unit_of_work.rollback()
+    await db_session.rollback()
     persisted = await db_session.scalar(
         select(CalendarEntryRow).where(CalendarEntryRow.title == "原子回滚")
     )

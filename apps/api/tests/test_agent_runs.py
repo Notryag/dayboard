@@ -8,7 +8,9 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dayboard.composition.platform import build_platform_services, build_run_service
+from dayboard.app.command_submission_service import CommandSubmissionService
+from dayboard.composition.platform import build_conversation_service, build_run_service
+from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
 from dayboard.app.clarifications import ClarificationService
 from dayboard.app.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 from dayboard.domain.errors import ActiveThreadRunError
@@ -28,7 +30,7 @@ async def _create_run(
     service,
     message: str,
 ):
-    thread = await build_platform_services(session).conversations.create_thread(context)
+    thread = await build_conversation_service(session).create_thread(context)
     return await service.create_run(
         context,
         thread_id=thread.id,
@@ -132,7 +134,7 @@ async def test_stale_running_runs_are_recovered_to_failed(
 
     recovered = await recover_stale_running_runs(
         service,
-        conversations=build_platform_services(db_session).conversations,
+        conversations=build_conversation_service(db_session),
         updated_before=datetime.now(UTC) - timedelta(minutes=10),
         timezone="Asia/Shanghai",
         locale="zh-CN",
@@ -347,35 +349,37 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    platform = build_platform_services(db_session)
-    thread = await platform.conversations.create_thread(user_context, title="同一会话")
-    source = await platform.runs.create_run(
+    conversations = build_conversation_service(db_session)
+    runs = build_run_service(db_session)
+    submissions = CommandSubmissionService(SqlAlchemyRunUnitOfWork(db_session))
+    thread = await conversations.create_thread(user_context, title="同一会话")
+    source = await runs.create_run(
         user_context,
         first_human_message="需要选择",
         thread_id=thread.id,
     )
-    assert await platform.runs.mark_running(user_context, source)
-    assert await platform.runs.mark_needs_clarification(
+    assert await runs.mark_running(user_context, source)
+    assert await runs.mark_needs_clarification(
         user_context,
         source,
         question="选择哪一个？",
     )
-    pending = await ClarificationService(platform.conversations).set_pending(
+    pending = await ClarificationService(conversations).set_pending(
         user_context,
         thread_id=thread.id,
         run_id=source.id,
         question="选择哪一个？",
         payload=ClarificationPayload(response_kind="free_text"),
     )
-    active = await platform.runs.create_run(
+    active = await runs.create_run(
         user_context,
         first_human_message="正在执行",
         thread_id=thread.id,
     )
-    await platform.unit_of_work.commit()
+    await db_session.commit()
 
     with pytest.raises(ActiveThreadRunError):
-        await platform.submissions.submit(
+        await submissions.submit(
             user_context,
             input_message="第二条命令",
             thread_id=thread.id,
@@ -391,14 +395,14 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
         )
     )
     assert persisted_key is None
-    persisted_state = await platform.conversations.get_state(user_context, thread.id)
+    persisted_state = await conversations.get_state(user_context, thread.id)
     assert persisted_state is not None
     assert persisted_state.interaction == pending.interaction
     assert persisted_state.version == pending.version
 
-    assert await platform.runs.mark_cancelled(user_context, active)
-    await platform.unit_of_work.commit()
-    retried = await platform.submissions.submit(
+    assert await runs.mark_cancelled(user_context, active)
+    await db_session.commit()
+    retried = await submissions.submit(
         user_context,
         input_message="第二条命令",
         thread_id=thread.id,
@@ -407,7 +411,7 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
         consume_interaction_version=pending.version,
     )
     assert retried.created
-    consumed_state = await platform.conversations.get_state(user_context, thread.id)
+    consumed_state = await conversations.get_state(user_context, thread.id)
     assert consumed_state is not None
     assert consumed_state.interaction is None
     assert consumed_state.version == pending.version + 1
