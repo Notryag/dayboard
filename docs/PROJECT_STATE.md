@@ -50,7 +50,7 @@
 在打标签或部署发布版本前：
 
 - [ ] 确认 `main` 包含预期迁移和生成的 OpenAPI schema。
-- [ ] 在 `apps/web` 中运行 `npm run api:types:check`、`npm run lint`、`npm run typecheck` 和 `npm run build`。
+- [ ] 在 `frontend` 中运行 `npm run api:types:check`、`npm run lint`、`npm run typecheck` 和 `npm run build`。
 - [ ] 针对名称以 `_test` 结尾的数据库运行 Ruff 和完整 PostgreSQL API 套件。
 - [ ] 在不使用截图或真实麦克风的情况下运行关键 Playwright E2E 套件。
 - [ ] 针对测试数据库运行 Alembic upgrade，并检查新迁移生成的 SQL。

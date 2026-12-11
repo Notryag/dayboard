@@ -109,9 +109,11 @@ Dayboard 的 Agent driver 连接 North 与应用层的执行接口。会话、Ru
 目标后端布局：
 
 ```text
-dayboard/
+backend/app/
   api/
-  app/
+  services/
+  repositories/
+  contracts/
   agent/
   domain/
   tools/
@@ -123,20 +125,23 @@ dayboard/
 职责：
 
 - `api`：HTTP 路由、SSE 路由、请求和响应 schema
-- `app`：用例和编排
+- `services`：业务用例、查询和编排
+- `repositories`：SQL 查询、持久化操作和 row mapping
+- `contracts`：共享应用契约、运行时接口和展示模型
 - `agent`：`north` 集成、提示词、Agent 构建
 - `domain`：业务模型、策略、校验
 - `tools`：面向 Agent 的轻量适配器
-- `db`：SQLAlchemy 模型、repository、会话、迁移
+- `db`：SQLAlchemy 模型、会话和事务适配器
 - `workers`：后台作业
 - `integrations`：ASR、对象存储、外部 API
 
 目标内部依赖方向：
 
 ```text
-api/workers --------> app
-agent/tools --------> app + domain + North
-app ----------------> domain + repositories + declared ports
+api/workers --------> services
+agent/tools --------> services + app + domain + North
+services -----------> repositories + contracts + domain
+repositories -------> db models + contracts + domain
 db/integrations ----> declared ports + domain
 ```
 

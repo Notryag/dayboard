@@ -92,7 +92,7 @@ Schema 只包含识别或执行操作所需的字段。字段描述负责格式�
 10. 紧凑回执保持在 token 预算内，完整工件在实时显示和会话刷新后渲染一致。
 
 模型可见 schema 实现在
-[`dayboard/agent/tools.py`](../../../apps/api/src/dayboard/agent/tools.py)，继续执行/恢复行为实现在
-[`dayboard/agent/middleware.py`](../../../apps/api/src/dayboard/agent/middleware.py)。聚焦契约测试是
-[`test_agent_tools.py`](../../../apps/api/tests/test_agent_tools.py) 和
-[`test_agent_middleware.py`](../../../apps/api/tests/test_agent_middleware.py)。
+[`backend/app/agent/tools.py`](../../../backend/app/agent/tools.py)，继续执行/恢复行为实现在
+[`backend/app/agent/middleware.py`](../../../backend/app/agent/middleware.py)。聚焦契约测试是
+[`test_agent_tools.py`](../../../backend/tests/test_agent_tools.py) 和
+[`test_agent_middleware.py`](../../../backend/tests/test_agent_middleware.py)。

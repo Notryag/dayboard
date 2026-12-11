@@ -1,6 +1,6 @@
 # 本地验证
 
-执行时机和范围遵循[工程指南](../engineering-guidelines.md#测试策略)。以下命令在 `apps/api` 中运行。
+执行时机和范围遵循[工程指南](../engineering-guidelines.md#测试策略)。以下命令在 `backend` 中运行。
 
 - `uv run pytest -q -m unit`：不使用数据库 fixture 的测试。
 - `uv run pytest -q -m postgres`：使用 PostgreSQL fixture 的持久化、API 和工具测试。
@@ -10,6 +10,6 @@
 
 持久化测试前，在仓库根目录运行 `docker compose ps` 确认 PostgreSQL 和 Redis 健康。创建独立测试数据库后，以该数据库为 `DATABASE_URL` 执行 `uv run alembic upgrade head`。测试会删除测试库内的数据，禁止使用产品数据库；同一测试数据库不要并行运行多份套件。
 
-Web 在 `apps/web` 中执行 `npm run lint`、`npm run typecheck`。API schema 先由 `apps/api/scripts/export_openapi.py` 导出，再设置 `OPENAPI_URL` 为该文件路径，执行 `npm run api:types:check`；更新时执行 `npm run api:types`。脚本同时支持 Windows 和 Linux。
+Web 在 `frontend` 中执行 `npm run lint`、`npm run typecheck`。API schema 先由 `backend/scripts/export_openapi.py` 导出，再设置 `OPENAPI_URL` 为该文件路径，执行 `npm run api:types:check`；更新时执行 `npm run api:types`。脚本同时支持 Windows 和 Linux。
 
 `npm run test:unit` 使用已有 Playwright runner 验证纯状态与格式函数，不启动浏览器或 Web 服务。`npm run test:e2e` 验证真实页面与确定性 API fixture。

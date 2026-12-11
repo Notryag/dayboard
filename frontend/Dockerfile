@@ -1,0 +1,43 @@
+FROM node:22-alpine AS deps
+
+WORKDIR /app
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY frontend/ ./
+
+ARG NEXT_PUBLIC_DAYBOARD_API_BASE_URL=
+ARG NEXT_PUBLIC_DAYBOARD_BASE_PATH=
+ARG NEXT_PUBLIC_DAYBOARD_RELEASE=dev
+ENV NEXT_PUBLIC_DAYBOARD_API_BASE_URL=$NEXT_PUBLIC_DAYBOARD_API_BASE_URL \
+    NEXT_PUBLIC_DAYBOARD_BASE_PATH=$NEXT_PUBLIC_DAYBOARD_BASE_PATH \
+    NEXT_PUBLIC_DAYBOARD_RELEASE=$NEXT_PUBLIC_DAYBOARD_RELEASE
+
+RUN npm run build
+
+FROM node:22-alpine AS runner
+
+WORKDIR /app
+
+RUN addgroup -S -g 1001 dayboard \
+    && adduser -S -D -H -u 1001 -G dayboard dayboard
+
+ENV NODE_ENV=production \
+    HOSTNAME=0.0.0.0 \
+    PORT=3001
+
+COPY --chown=dayboard:dayboard --from=builder /app/.next/standalone ./
+COPY --chown=dayboard:dayboard --from=builder /app/.next/static ./.next/static
+COPY --chown=dayboard:dayboard --from=builder /app/public ./public
+
+USER dayboard
+
+EXPOSE 3001
+
+CMD ["node", "server.js"]

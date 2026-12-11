@@ -27,8 +27,9 @@ These notes are for coding agents working on Dayboard.
 
 - Prefer stable, mature dependencies over hand-rolled lightweight code when the dependency improves reliability, operability, or maintainability.
 - Do not avoid a good dependency just to keep the dependency count low.
-- Keep Conversation and Run contracts in `dayboard.domain` and their services and ports in
-  `dayboard.app`. North owns runtime primitives. See [ADR-012](docs/adr/012-keep-conversation-and-run-in-dayboard.md).
+- Keep Conversation and Run contracts in `app.domain` and their services in
+  `app.services`. Shared application contracts live in `app.contracts`. North owns runtime
+  primitives. See [ADR-012](docs/adr/012-keep-conversation-and-run-in-dayboard.md).
 - Keep PostgreSQL as the source of truth. Do not replace it with SQLite, JSON files, or in-memory storage for product behavior.
 - Use `/root/deer-flow` as the primary design reference when evolving `north`, especially its model provider factory, async middleware chain, run manager, stream bridge, and thread/run API semantics.
 - Adapt DeerFlow patterns deliberately instead of copying its Gateway application wholesale.
@@ -51,8 +52,8 @@ Until product validation is complete and this section is explicitly removed:
 6. Prefer removing proven parameter-only forwarding over renaming or reorganizing layers. Preserve
    transaction, idempotency, concurrency, authorization, event-ordering, and protocol boundaries.
 
-The existing backend shape is sufficient: `api`, `workers`, `composition`, `app`, `domain`, `db`,
-`agent`, `integrations`, and North. Do not introduce speculative layers such as
+The existing backend shape is sufficient: `api`, `services`, `repositories`, `workers`, `composition`,
+`contracts`, `domain`, `db`, `agent`, `integrations`, and North. Do not introduce speculative layers such as
 `application_kernel`, `workflow_engine`, `execution_context`, `domain_runtime`, or
 `platform_common`.
 
@@ -73,7 +74,7 @@ Useful commands:
 ```bash
 cd /home/zx/dayboard
 docker compose ps
-cd apps/api
+cd backend
 uv run pytest -q tests/test_agent_runs.py tests/test_scheduling_tools.py tests/test_commands_api.py
 ```
 

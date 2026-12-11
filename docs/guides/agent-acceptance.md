@@ -10,7 +10,7 @@ Agent 验收场景是明确的实时检查，不属于常规测试套件。它�
 运行器默认安全：没有 `--execute` 时只列出场景。执行还需要 `--allow-writes`，因为它会创建持久化 Thread、日历条目、任务、Run、事件和提供商使用记录。测试标题包含每个 Thread 的 `验收<tag>` 前缀作为明确标题文本，使重复运行目录不会产生含糊的变更目标。避免装饰性的方括号标签，因为模型推断简洁标题时可能正确地省略它们。
 
 ```bash
-cd apps/api
+cd backend
 uv run python scripts/agent_acceptance.py
 
 # Run one scenario against a local stack.

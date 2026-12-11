@@ -1,0 +1,248 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+import pytest
+
+from app.domain.identity import UserContext
+
+from app.services.voice import (
+    VoiceProviderFailure,
+    VoiceTranscriptTransitionError,
+    VoiceTranscriptionService,
+)
+from app.contracts.voice_ports import (
+    AudioInput,
+    SpeechTranscriptionResult,
+    TranscriptionError,
+)
+from app.domain.voice import VoiceTranscript, VoiceTranscriptStatus
+
+
+class FakeVoiceTranscriptStore:
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+        self.transcript: VoiceTranscript | None = None
+
+    async def get(self, context: UserContext, transcript_id: UUID) -> VoiceTranscript | None:
+        del context
+        if self.transcript is not None and self.transcript.id == transcript_id:
+            return self.transcript
+        return None
+
+    async def create(
+        self,
+        context,
+        *,
+        filename,
+        content_type,
+        audio_size_bytes,
+    ) -> VoiceTranscript:
+        del context
+        self.events.append("create")
+        now = datetime.now(UTC)
+        self.transcript = VoiceTranscript(
+            id=uuid4(),
+            status=VoiceTranscriptStatus.processing,
+            filename=filename,
+            content_type=content_type,
+            audio_size_bytes=audio_size_bytes,
+            text=None,
+            provider=None,
+            model=None,
+            language=None,
+            duration_ms=None,
+            confidence=None,
+            error_message=None,
+            created_at=now,
+            updated_at=now,
+        )
+        return self.transcript
+
+    async def complete_processing(self, context, transcript_id, result):
+        del context
+        self.events.append("complete")
+        if (
+            self.transcript is None
+            or self.transcript.id != transcript_id
+            or self.transcript.status is not VoiceTranscriptStatus.processing
+        ):
+            return None
+        self.transcript = self.transcript.model_copy(
+            update={
+                "status": VoiceTranscriptStatus.completed,
+                "text": result.text,
+                "provider": result.provider,
+                "model": result.model,
+                "language": result.language,
+                "duration_ms": result.duration_ms,
+                "confidence": result.confidence,
+                "updated_at": datetime.now(UTC),
+            }
+        )
+        return self.transcript
+
+    async def fail_processing(self, context, transcript_id, message):
+        del context
+        self.events.append("fail")
+        if (
+            self.transcript is None
+            or self.transcript.id != transcript_id
+            or self.transcript.status is not VoiceTranscriptStatus.processing
+        ):
+            return None
+        self.transcript = self.transcript.model_copy(
+            update={
+                "status": VoiceTranscriptStatus.failed,
+                "error_message": message,
+                "updated_at": datetime.now(UTC),
+            }
+        )
+        return self.transcript
+
+class PersistenceFailure(RuntimeError):
+    pass
+
+
+class SuccessfulProvider:
+    name = "fake"
+
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+
+    async def transcribe(self, audio, *, language=None, vocabulary=None):
+        del vocabulary
+        assert self.events == ["create"]
+        self.events.append("provider")
+        return SpeechTranscriptionResult(
+            text="明天上午开会",
+            provider=self.name,
+            model="fake-model",
+            language=language,
+            duration_ms=audio.duration_ms,
+        )
+
+
+async def test_voice_service_creates_processing_before_provider_and_completes_afterward(
+    user_context: UserContext,
+) -> None:
+    events: list[str] = []
+    store = FakeVoiceTranscriptStore(events)
+
+    transcript = await VoiceTranscriptionService(store).transcribe(
+        user_context,
+        SuccessfulProvider(events),
+        AudioInput(
+            content=b"audio",
+            content_type="audio/webm",
+            filename="command.webm",
+            duration_ms=2400,
+        ),
+        language="zh",
+    )
+
+    assert events == ["create", "provider", "complete"]
+    assert transcript.status is VoiceTranscriptStatus.completed
+    assert transcript.text == "明天上午开会"
+
+
+async def test_voice_service_persists_safe_provider_failure(
+    user_context: UserContext,
+) -> None:
+    events: list[str] = []
+    store = FakeVoiceTranscriptStore(events)
+
+    class FailingProvider:
+        name = "fake"
+
+        async def transcribe(self, audio, *, language=None, vocabulary=None):
+            del audio, language, vocabulary
+            events.append("provider")
+            raise TranscriptionError("provider temporarily unavailable")
+
+    with pytest.raises(VoiceProviderFailure) as exc_info:
+        await VoiceTranscriptionService(store).transcribe(
+            user_context,
+            FailingProvider(),
+            AudioInput(content=b"audio", content_type="audio/webm"),
+        )
+
+    assert isinstance(exc_info.value.__cause__, TranscriptionError)
+    assert events == ["create", "provider", "fail"]
+    assert store.transcript is not None
+    assert store.transcript.status is VoiceTranscriptStatus.failed
+    assert store.transcript.error_message == "provider temporarily unavailable"
+
+
+async def test_voice_service_persists_cancellation_without_converting_it_to_provider_failure(
+    user_context: UserContext,
+) -> None:
+    events: list[str] = []
+    store = FakeVoiceTranscriptStore(events)
+
+    class CancelledProvider:
+        name = "fake"
+
+        async def transcribe(self, audio, *, language=None, vocabulary=None):
+            del audio, language, vocabulary
+            events.append("provider")
+            raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await VoiceTranscriptionService(store).transcribe(
+            user_context,
+            CancelledProvider(),
+            AudioInput(content=b"audio", content_type="audio/webm"),
+        )
+
+    assert events == ["create", "provider", "fail"]
+    assert store.transcript is not None
+    assert store.transcript.status is VoiceTranscriptStatus.failed
+    assert store.transcript.error_message == (
+        "Speech transcription was cancelled"
+    )
+
+
+async def test_voice_transition_failure_is_not_mapped_to_provider_failure(
+    user_context: UserContext,
+) -> None:
+    events: list[str] = []
+    store = FakeVoiceTranscriptStore(events)
+
+    async def reject_completion(context, transcript_id, result):
+        del context, transcript_id, result
+        events.append("complete")
+        return None
+
+    store.complete_processing = reject_completion  # type: ignore[method-assign]
+    with pytest.raises(VoiceTranscriptTransitionError):
+        await VoiceTranscriptionService(store).transcribe(
+            user_context,
+            SuccessfulProvider(events),
+            AudioInput(content=b"audio", content_type="audio/webm"),
+        )
+
+    assert events == ["create", "provider", "complete"]
+
+
+async def test_voice_terminal_commit_failure_is_not_mapped_to_provider_failure(
+    user_context: UserContext,
+) -> None:
+    events: list[str] = []
+    store = FakeVoiceTranscriptStore(events)
+    async def fail_completion(context, transcript_id, result):
+        del context, transcript_id, result
+        events.append("commit_failed")
+        raise PersistenceFailure("database unavailable")
+
+    store.complete_processing = fail_completion  # type: ignore[method-assign]
+    with pytest.raises(PersistenceFailure, match="database unavailable"):
+        await VoiceTranscriptionService(store).transcribe(
+            user_context,
+            SuccessfulProvider(events),
+            AudioInput(content=b"audio", content_type="audio/webm"),
+        )
+
+    assert events == ["create", "provider", "commit_failed"]

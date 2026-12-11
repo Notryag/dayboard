@@ -31,11 +31,11 @@ jobs:
         include:
           - name: api
             image: ghcr.io/notryag/dayboard-api
-            dockerfile: apps/api/Dockerfile
+            dockerfile: backend/Dockerfile
             build_args: ""
           - name: web
             image: ghcr.io/notryag/dayboard-web
-            dockerfile: apps/web/Dockerfile
+            dockerfile: frontend/Dockerfile
             build_args: NEXT_PUBLIC_DAYBOARD_RELEASE=${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7

@@ -3,9 +3,7 @@
 .github
 .next
 node_modules
-apps/api/.venv
-apps/web/.next
-apps/web/node_modules
+.uv-cache
 **/.next
 **/.venv
 **/node_modules

@@ -36,7 +36,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     mem_limit: ${DAYBOARD_API_MEMORY_LIMIT:-256m}
     memswap_limit: ${DAYBOARD_API_MEMORY_SWAP_LIMIT:-256m}
@@ -52,7 +52,7 @@ services:
     command:
       - sh
       - -c
-      - /app/.venv/bin/alembic upgrade head && exec /app/.venv/bin/fastapi run src/dayboard/main.py --host 0.0.0.0 --port 8000
+      - /app/.venv/bin/alembic upgrade head && exec /app/.venv/bin/fastapi run app/main.py --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -71,7 +71,7 @@ services:
   worker:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     mem_limit: ${DAYBOARD_WORKER_MEMORY_LIMIT:-256m}
     memswap_limit: ${DAYBOARD_WORKER_MEMORY_SWAP_LIMIT:-256m}
@@ -84,7 +84,7 @@ services:
       DAYBOARD_COMMAND_QUEUE_URL: redis://redis:6379/0
       DAYBOARD_RATE_LIMIT_STORAGE_URL: redis://redis:6379/1
       DAYBOARD_PROVIDER_BUDGET_STORAGE_URL: redis://redis:6379/2
-    command: ["/app/.venv/bin/arq", "dayboard.workers.commands.WorkerSettings"]
+    command: ["/app/.venv/bin/arq", "app.workers.commands.WorkerSettings"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,7 +103,7 @@ services:
   web:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: frontend/Dockerfile
       args:
         NEXT_PUBLIC_DAYBOARD_API_BASE_URL: ""
         NEXT_PUBLIC_DAYBOARD_BASE_PATH: ""

@@ -142,7 +142,7 @@ curl http://127.0.0.1:8000/health
 ### 3. 启动 Web
 
 ```bash
-cd apps/web
+cd frontend
 npm ci
 NEXT_PUBLIC_DAYBOARD_API_BASE_URL=http://127.0.0.1:8000 \
 NEXT_PUBLIC_DAYBOARD_BASE_PATH= \
@@ -155,8 +155,10 @@ Docker Compose 和 Nginx，具体流程见[部署指南](./docs/operations/deplo
 ## 仓库结构
 
 ```text
-apps/api/                 FastAPI、Agent、领域服务、Worker、Alembic
-apps/web/                 Next.js Web 应用
+backend/app/              FastAPI、Agent、业务服务、Repository、Worker
+backend/alembic/          PostgreSQL 数据库迁移
+backend/tests/            后端测试
+frontend/                 Next.js Web 应用
 deploy/                   Nginx、备份脚本和 systemd 定时任务
 docs/                     当前事实、工程指南、ADR 与历史文档
 docker-compose.yml        PostgreSQL、Redis、API、Worker、Web

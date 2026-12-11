@@ -19,39 +19,40 @@ flowchart TD
     Browser{Browser presentation or interaction?}
 
     Change --> ProductRule
-    ProductRule -->|yes| Domain[dayboard.domain]
+    ProductRule -->|yes| Domain[app.domain]
     ProductRule -->|no| UseCase
-    UseCase -->|yes| App[dayboard.app / app ports]
+    UseCase -->|yes| App[app.services / app contracts]
     UseCase -->|no| AgentRuntime
-    AgentRuntime -->|yes| Agent[dayboard.agent / tools]
+    AgentRuntime -->|yes| Agent[app.agent / tools]
     AgentRuntime -->|no| Persistence
-    Persistence -->|yes| DB[dayboard.db]
+    Persistence -->|yes| DB[app.repositories / db infrastructure]
     Persistence -->|no| Provider
-    Provider -->|yes| Integrations[dayboard.integrations]
+    Provider -->|yes| Integrations[app.integrations]
     Provider -->|no| Transport
-    Transport -->|HTTP / SSE| API[dayboard.api]
-    Transport -->|queue / cron| Workers[dayboard.workers]
+    Transport -->|HTTP / SSE| API[app.api]
+    Transport -->|queue / cron| Workers[app.workers]
     Transport -->|no| Wiring
-    Wiring -->|yes| Composition[dayboard.composition]
+    Wiring -->|yes| Composition[app.composition]
     Wiring -->|no| Browser
-    Browser -->|yes| Web[apps/web/src/features]
+    Browser -->|yes| Web[frontend/src/features]
     Browser -->|no| Reconsider[Recheck the ownership question]
 ```
 
 | 变更 | 主要位置 | 排除在外 |
 | --- | --- | --- |
-| Calendar、task、reminder 或 voice state rule | `dayboard.domain` | API、ORM rows、North |
-| Product use case 或 deterministic orchestration | `dayboard.app` | FastAPI routes、repositories |
-| use case 所需的 provider、执行和事务接口 | `dayboard.app` | API schemas |
-| Conversation、Run、Interaction、封装生命周期 | `dayboard.domain`、`dayboard.app` | 调度领域、North |
-| Prompt、模型可见 schema、工具绑定、运行时投影 | `dayboard.agent` | 应用服务、领域实体 |
-| Serialized scheduling tool operation | `dayboard.tools` 和 `dayboard.agent.tools` | North、API routes |
-| SQLAlchemy row、query、lock、mapping、Unit of Work | `dayboard.db` | application 或 domain modules |
-| Services 和 adapters 的具体构造 | HTTP 请求依赖放在 `dayboard.composition.http`，Worker 继续使用对应的组装入口 | 应用服务和领域模型 |
-| HTTP、auth、request validation、SSE framing | `dayboard.api` | 长时间运行的 Agent execution |
-| Queue 或 cron entry point | `dayboard.workers` | business rules、provider clients |
-| ASR、email 或其他 external provider adapter | `dayboard.integrations` | product policy |
-| Browser presentation 和 interaction | `apps/web/src/features` | trusted policy、persistence |
+| Calendar、task、reminder 或 voice state rule | `app.domain` | API、ORM rows、North |
+| Product use case 或 deterministic orchestration | `app.services` | FastAPI routes、repositories |
+| use case 所需的 provider、执行和事务接口 | `app.contracts` | API schemas |
+| Conversation、Run、Interaction、封装生命周期 | `app.domain`、`app.services` | 调度领域、North |
+| Prompt、模型可见 schema、工具绑定、运行时投影 | `app.agent` | 应用服务、领域实体 |
+| Serialized scheduling tool operation | `app.tools` 和 `app.agent.tools` | North、API routes |
+| SQL 查询、锁、row mapping | `app.repositories` | services、domain |
+| ORM 模型、数据库 Session、事务适配器 | `app.db` | services、domain |
+| Services 和 adapters 的具体构造 | HTTP 请求依赖放在 `app.composition.http`，Worker 继续使用对应的组装入口 | 应用服务和领域模型 |
+| HTTP、auth、request validation、SSE framing | `app.api` | 长时间运行的 Agent execution |
+| Queue 或 cron entry point | `app.workers` | business rules、provider clients |
+| ASR、email 或其他 external provider adapter | `app.integrations` | product policy |
+| Browser presentation 和 interaction | `frontend/src/features` | trusted policy、persistence |
 
 应用模块可以导入具体 Repository 类型，由 composition 构造并注入。领域模块只依赖领域类型和标准库。
 
@@ -62,16 +63,16 @@ flowchart TD
 ```text
 api / workers / serialized tool boundaries
   -> composition
-  -> app + agent + db + integrations
+  -> services + repositories + app + agent + db + integrations
 
 agent Run driver
-  -> North + Dayboard app/domain contracts
+  -> North + Dayboard services + app/domain contracts
 
-app
-  -> domain + repositories + declared ports
+services
+  -> repositories + app contracts + domain
 
-db / integrations
-  -> app ports + domain records
+repositories / db / integrations
+  -> app contracts + domain records
 
 domain
   -> standard library and framework-free value types
@@ -89,9 +90,9 @@ domain
 - **事务所有者：** 无；domain code 不 commit。
 - **不变量：** product meaning 保持显式，不会变成通用 JSON `Item`。
 
-### Dayboard 应用
+### Dayboard 服务和应用契约
 
-- **用途：** 在 domain records、repositories 和 ports 之上执行 product use cases 与 deterministic orchestration。
+- **用途：** `services/` 执行产品用例与业务流程，`app/` 保存共享应用契约和展示模型。
 - **负责：** Conversation、Run、幂等提交、Scheduling、Reminder、Voice、Account Recovery、clarification、query、recovery 以及面向 command 的 product policy。
 - **公共契约：** application services，以及 外部提供商、运行时和事务接口。
 - **允许的依赖：** Dayboard Domain、同层的应用接口和具体 Repository。
@@ -111,7 +112,8 @@ domain
 
 ### 数据库适配器
 
-- **用途：** PostgreSQL schema、SQLAlchemy queries、mappings、locks、constraints 和 concrete Units of Work。
+- **用途：** `repositories/` 负责 SQL、数据读取与写入、行锁和 row mapping。
+- **基础设施：** `db/` 负责 ORM 模型、会话和事务适配器。
 - **负责：** ORM rows，以及 rows 与 framework-neutral records 之间的转换。
 - **公共契约：** 供 Service 调用的 Repository，以及事务和结算接口的数据库实现。
 - **允许的依赖：** domain/core records 和 declared ports。
@@ -135,7 +137,7 @@ domain
 - **用途：** API 负责 HTTP/auth/SSE boundaries；Worker 负责 queued 和 cron entry points。
 - **负责：** Router 拥有参数校验、可信上下文注入、HTTP 响应和 SSE 编码。Worker 拥有任务恢复与任务级资源。
 - **允许的依赖：** application services 和 composition scopes。
-- **禁止的依赖：** Router 不导入 SQLAlchemy 或 `dayboard.db`。业务规则由 Service 执行，模型执行由 Worker 启动。
+- **禁止的依赖：** Router 不导入 SQLAlchemy、`app.repositories` 或 `app.db`。业务规则由 Service 执行，模型执行由 Worker 启动。
 - **不变量：** queue payloads 只携带 `run_id`；Worker 从 PostgreSQL 恢复 identity 和 input。
 
 ### 集成
@@ -181,7 +183,7 @@ domain
 
 不要用未版本化的 `dict[str, Any]` public protocol 替换其中任何一项。不要让 RuntimeJournal extensions 成为 browser message protocol，也不要通过查询当前 schedule rows 来重建历史 cards。
 
-REST 调度查询与 Agent 工件共用 `app/schedule_queries.py` 的 `CalendarEntryView` / `TaskItemView` 投影。模型可见的本地时间简短回执仍由 Agent 工具单独构造，不使用完整展示对象代替。
+REST 调度查询与 Agent 工件共用 `services/schedule_queries.py` 的 `CalendarEntryView` / `TaskItemView` 投影。模型可见的本地时间简短回执仍由 Agent 工具单独构造，不使用完整展示对象代替。
 
 ## 文档维护
 

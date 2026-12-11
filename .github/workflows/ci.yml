@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "apps/**"
+      - "backend/**"
+      - "frontend/**"
       - "tools/**"
       - ".github/workflows/**"
       - "docker-compose*.yml"
@@ -12,7 +13,8 @@ on:
       - ".env.example"
   pull_request:
     paths:
-      - "apps/**"
+      - "backend/**"
+      - "frontend/**"
       - "tools/**"
       - ".github/workflows/**"
       - "docker-compose*.yml"

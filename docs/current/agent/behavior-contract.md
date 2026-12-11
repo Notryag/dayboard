@@ -62,12 +62,12 @@ new user turn
 ## 验证映射
 
 - 提示词分类和交互规则：
-  [`prompts.py`](../../../apps/api/src/dayboard/agent/prompts.py) and
-  [`test_agent_prompts.py`](../../../apps/api/tests/test_agent_prompts.py).
+  [`prompts.py`](../../../backend/app/agent/prompts.py) and
+  [`test_agent_prompts.py`](../../../backend/tests/test_agent_prompts.py).
 - 完整工具面、按批恢复、继续执行和模型可见脱敏：
-  [`middleware.py`](../../../apps/api/src/dayboard/agent/middleware.py) and
-  [`test_agent_middleware.py`](../../../apps/api/tests/test_agent_middleware.py).
+  [`middleware.py`](../../../backend/app/agent/middleware.py) and
+  [`test_agent_middleware.py`](../../../backend/tests/test_agent_middleware.py).
 - 工具 schema 和产品操作：[tools.md](./tools.md) 以及
-  [`test_agent_tools.py`](../../../apps/api/tests/test_agent_tools.py).
+  [`test_agent_tools.py`](../../../backend/tests/test_agent_tools.py).
 - 持久化澄清和 Run 语义：[run-lifecycle.md](../run-lifecycle.md)。
 - 广泛的实时模型行为和发布门禁：[evaluation.md](./evaluation.md)。

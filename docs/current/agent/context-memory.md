@@ -122,7 +122,7 @@ create_calendar_entry(
 - 按 `run_id` 进行的 Northgate 对比报告输入、缓存和总 token，而 North/Dayboard 事件报告压缩次数。
 
 对应的实现和确定性检查位于
-[`dayboard/config.py`](../../../apps/api/src/dayboard/config.py),
-[`dayboard/agent/middleware.py`](../../../apps/api/src/dayboard/agent/middleware.py)、
-[`test_agent_middleware.py`](../../../apps/api/tests/test_agent_middleware.py) 和
-[`test_scheduling_tools.py`](../../../apps/api/tests/test_scheduling_tools.py)。生产 token 测量属于[优化记录](../../records/agent-token-optimization-history.md)，不属于当前状态契约。
+[`backend/app/config.py`](../../../backend/app/config.py),
+[`backend/app/agent/middleware.py`](../../../backend/app/agent/middleware.py)、
+[`test_agent_middleware.py`](../../../backend/tests/test_agent_middleware.py) 和
+[`test_scheduling_tools.py`](../../../backend/tests/test_scheduling_tools.py)。生产 token 测量属于[优化记录](../../records/agent-token-optimization-history.md)，不属于当前状态契约。

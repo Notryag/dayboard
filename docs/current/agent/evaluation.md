@@ -34,4 +34,4 @@
 
 操作命令和语料详情见 [Agent Eval 指南](../../guides/agent-eval.md)。较小的已部署冒烟目录见
 [Agent 验收指南](../../guides/agent-acceptance.md)。语料结构和指标计算由
-[`test_agent_eval.py`](../../../apps/api/tests/test_agent_eval.py) 保护。
+[`test_agent_eval.py`](../../../backend/tests/test_agent_eval.py) 保护。

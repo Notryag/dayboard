@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-DAYBOARD_ROOT = REPOSITORY_ROOT / "apps" / "api" / "src" / "dayboard"
+DAYBOARD_ROOT = REPOSITORY_ROOT / "backend" / "app"
 
 FRAMEWORK_IMPORTS = (
     "fastapi",
@@ -20,12 +20,18 @@ FRAMEWORK_IMPORTS = (
     "sqlalchemy",
 )
 DAYBOARD_OUTER_LAYERS = (
-    "dayboard.agent",
-    "dayboard.api",
-    "dayboard.composition",
-    "dayboard.integrations",
-    "dayboard.tools",
-    "dayboard.workers",
+    "app.agent",
+    "app.api",
+    "app.composition",
+    "app.integrations",
+    "app.tools",
+    "app.workers",
+)
+APPLICATION_FORBIDDEN_IMPORTS = (
+    "app.db.models",
+    "app.db.session",
+    *DAYBOARD_OUTER_LAYERS,
+    *FRAMEWORK_IMPORTS,
 )
 
 
@@ -47,38 +53,51 @@ class Violation:
 
 RULES = (
     LayerRule(
-        name="dayboard.api",
+        name="app.api",
         source_root=DAYBOARD_ROOT / "api",
-        forbidden_import_prefixes=("dayboard.db", "sqlalchemy"),
+        forbidden_import_prefixes=("app.db", "app.repositories", "sqlalchemy"),
     ),
     LayerRule(
-        name="dayboard.domain",
+        name="app.domain",
         source_root=DAYBOARD_ROOT / "domain",
         forbidden_import_prefixes=(
-            "dayboard.app",
-            "dayboard.db",
+            "app.contracts",
+            "app.db",
+            "app.repositories",
+            "app.services",
             *DAYBOARD_OUTER_LAYERS,
             *FRAMEWORK_IMPORTS,
         ),
     ),
     LayerRule(
-        name="dayboard.app",
-        source_root=DAYBOARD_ROOT / "app",
+        name="app.contracts",
+        source_root=DAYBOARD_ROOT / "contracts",
+        forbidden_import_prefixes=APPLICATION_FORBIDDEN_IMPORTS,
+    ),
+    LayerRule(
+        name="app.services",
+        source_root=DAYBOARD_ROOT / "services",
+        forbidden_import_prefixes=APPLICATION_FORBIDDEN_IMPORTS,
+    ),
+    LayerRule(
+        name="app.repositories",
+        source_root=DAYBOARD_ROOT / "repositories",
         forbidden_import_prefixes=(
-            "dayboard.db.models",
-            "dayboard.db.session",
-            *DAYBOARD_OUTER_LAYERS,
-            *FRAMEWORK_IMPORTS,
+            "app.api",
+            "app.composition",
+            "app.services",
+            "fastapi",
         ),
     ),
     LayerRule(
-        name="dayboard.agent_run_execution",
+        name="app.agent_run_execution",
         source_root=DAYBOARD_ROOT / "agent",
         forbidden_import_prefixes=(
-            "dayboard.api",
-            "dayboard.composition",
-            "dayboard.db",
-            "dayboard.config",
+            "app.api",
+            "app.composition",
+            "app.db",
+            "app.repositories",
+            "app.config",
             "fastapi",
             "sqlalchemy",
         ),
