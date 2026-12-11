@@ -32,6 +32,8 @@ def _voice_transcript_from_row(row: VoiceTranscriptRow) -> VoiceTranscript:
 
 
 class VoiceTranscriptRepository:
+    """Each operation starts and ends its own transaction on the request session."""
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
@@ -58,17 +60,18 @@ class VoiceTranscriptRepository:
         content_type: str,
         audio_size_bytes: int,
     ) -> VoiceTranscript:
-        row = VoiceTranscriptRow(
-            user_id=context.user_id,
-            status=VoiceTranscriptStatus.processing.value,
-            filename=filename,
-            content_type=content_type,
-            audio_size_bytes=audio_size_bytes,
-        )
-        self.session.add(row)
-        await self.session.flush()
-        await self.session.refresh(row)
-        return _voice_transcript_from_row(row)
+        async with self.session.begin():
+            row = VoiceTranscriptRow(
+                user_id=context.user_id,
+                status=VoiceTranscriptStatus.processing.value,
+                filename=filename,
+                content_type=content_type,
+                audio_size_bytes=audio_size_bytes,
+            )
+            self.session.add(row)
+            await self.session.flush()
+            await self.session.refresh(row)
+            return _voice_transcript_from_row(row)
 
     async def complete_processing(
         self,
@@ -76,21 +79,22 @@ class VoiceTranscriptRepository:
         transcript_id: UUID,
         result: SpeechTranscriptionResult,
     ) -> VoiceTranscript | None:
-        row = await self._get_processing_for_update(context, transcript_id)
-        if row is None:
-            return None
-        row.status = VoiceTranscriptStatus.completed.value
-        row.text = result.text
-        row.provider = result.provider
-        row.model = result.model
-        row.language = result.language
-        row.duration_ms = result.duration_ms
-        row.confidence = result.confidence
-        row.provider_request_id = result.provider_request_id
-        row.error_message = None
-        await self.session.flush()
-        await self.session.refresh(row)
-        return _voice_transcript_from_row(row)
+        async with self.session.begin():
+            row = await self._get_processing_for_update(context, transcript_id)
+            if row is None:
+                return None
+            row.status = VoiceTranscriptStatus.completed.value
+            row.text = result.text
+            row.provider = result.provider
+            row.model = result.model
+            row.language = result.language
+            row.duration_ms = result.duration_ms
+            row.confidence = result.confidence
+            row.provider_request_id = result.provider_request_id
+            row.error_message = None
+            await self.session.flush()
+            await self.session.refresh(row)
+            return _voice_transcript_from_row(row)
 
     async def fail_processing(
         self,
@@ -98,24 +102,26 @@ class VoiceTranscriptRepository:
         transcript_id: UUID,
         message: str,
     ) -> VoiceTranscript | None:
-        row = await self._get_processing_for_update(context, transcript_id)
-        if row is None:
-            return None
-        row.status = VoiceTranscriptStatus.failed.value
-        row.error_message = message[:1000]
-        await self.session.flush()
-        await self.session.refresh(row)
-        return _voice_transcript_from_row(row)
+        async with self.session.begin():
+            row = await self._get_processing_for_update(context, transcript_id)
+            if row is None:
+                return None
+            row.status = VoiceTranscriptStatus.failed.value
+            row.error_message = message[:1000]
+            await self.session.flush()
+            await self.session.refresh(row)
+            return _voice_transcript_from_row(row)
 
     async def get(
         self,
         context: UserContext,
         transcript_id: UUID,
     ) -> VoiceTranscript | None:
-        row = await self.session.scalar(
-            select(VoiceTranscriptRow).where(
-                VoiceTranscriptRow.id == transcript_id,
-                VoiceTranscriptRow.user_id == context.user_id,
+        async with self.session.begin():
+            row = await self.session.scalar(
+                select(VoiceTranscriptRow).where(
+                    VoiceTranscriptRow.id == transcript_id,
+                    VoiceTranscriptRow.user_id == context.user_id,
+                )
             )
-        )
-        return _voice_transcript_from_row(row) if row is not None else None
+            return _voice_transcript_from_row(row) if row is not None else None

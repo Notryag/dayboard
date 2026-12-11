@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.api.auth import _account_for_login, _login_credential_snapshot
 from dayboard.app.account_recovery import AccountRecoveryService, token_digest
-from dayboard.composition.account_recovery import build_account_recovery_service
 from dayboard.db.account_recovery_repository import AccountRecoveryRepository
 from dayboard.db.models import (
     PasswordResetTokenRow,
@@ -45,7 +44,7 @@ async def _create_password_account(db_session: AsyncSession) -> UserRow:
 
 
 async def _issue_reset(db_session: AsyncSession, user: UserRow) -> str:
-    service = build_account_recovery_service(db_session)
+    service = AccountRecoveryService(AccountRecoveryRepository(db_session), FastPasswordHasher())
     issued = await service.issue_token(user.email or "", ttl_seconds=900)
     assert issued is not None
     await db_session.commit()

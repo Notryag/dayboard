@@ -49,22 +49,6 @@ EXPOSED_RUN_EVENTS = TERMINAL_RUN_EVENTS | {
 }
 
 
-def _terminal_stream_event(
-    run: AgentRun,
-    *,
-    parts: list[dict] | None = None,
-) -> tuple[str, dict] | None:
-    event_type = {
-        "completed": "run_completed",
-        "needs_clarification": "clarification_requested",
-        "failed": "run_failed",
-        "cancelled": "run_cancelled",
-    }.get(run.status.value)
-    return (
-        (event_type, {"content": run.last_ai_message, "parts": parts or []}) if event_type else None
-    )
-
-
 @router.get("/api/runs/{run_id}", response_model=AgentRun)
 async def get_run(
     run_id: UUID,
@@ -179,31 +163,39 @@ async def stream_run_events(
     user_context: UserContext = Depends(get_user_context),
 ) -> StreamingResponse:
     service = build_run_service(session)
-    run = await service.get_run(user_context, run_id)
-    if run is None:
-        raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
 
-    async def event_stream() -> AsyncIterator[str]:
-        async def terminal_event(current_run: AgentRun) -> tuple[str, dict] | None:
-            if current_run.status.value not in {
-                "completed",
-                "needs_clarification",
-                "failed",
-                "cancelled",
-            }:
-                return None
+    async def read_run_and_terminal_event() -> tuple[AgentRun | None, str | None]:
+        try:
+            run = await service.get_run(user_context, run_id)
+            if run is None:
+                return None, None
+            event_type = {
+                "completed": "run_completed",
+                "needs_clarification": "clarification_requested",
+                "failed": "run_failed",
+                "cancelled": "run_cancelled",
+            }.get(run.status.value)
+            if event_type is None:
+                return run, None
             assistant = await build_conversation_service(session).get_assistant_message_for_run(
                 user_context, run_id
             )
             parts = dayboard_presentation_parts(
                 assistant.presentation if assistant is not None else None
             )
-            return _terminal_stream_event(current_run, parts=parts)
+            data = {"content": run.last_ai_message, "parts": parts}
+            return run, f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+        finally:
+            # Release the read transaction before yielding an event or waiting on Redis.
+            await session.rollback()
 
-        terminal = await terminal_event(run)
-        if terminal is not None:
-            event_type, data = terminal
-            yield (f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n")
+    run, initial_terminal_event = await read_run_and_terminal_event()
+    if run is None:
+        raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
+
+    async def event_stream() -> AsyncIterator[str]:
+        if initial_terminal_event is not None:
+            yield initial_terminal_event
             return
 
         async for entry in stream_bridge.subscribe(
@@ -213,12 +205,9 @@ async def stream_run_events(
             if await request.is_disconnected():
                 return
             if entry == HEARTBEAT_SENTINEL:
-                session.expire_all()
-                latest = await service.get_run(user_context, run_id)
-                terminal = await terminal_event(latest) if latest is not None else None
-                if terminal is not None:
-                    event_type, data = terminal
-                    yield (f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n")
+                _, terminal_event = await read_run_and_terminal_event()
+                if terminal_event is not None:
+                    yield terminal_event
                     return
                 yield ": keep-alive\n\n"
                 continue

@@ -30,6 +30,7 @@ Dayboard API 错误对 HTTP 错误和请求校验失败使用同一种封装：
 | `INVALID_CREDENTIALS` | 401 | 登录凭据被拒绝。 |
 | `IDENTIFIER_ALREADY_REGISTERED` | 409 | 用户名或邮箱已注册。 |
 | `THREAD_NOT_FOUND` | 404 | 当前所有者不存在该会话。 |
+| `THREAD_ARCHIVED` | 409 | 归档会话无法接收新命令。 |
 | `RUN_NOT_FOUND` | 404 | 当前用户范围内不存在该 Run。 |
 | `COMMAND_ALREADY_IN_PROGRESS` | 409 | 该会话已有活动 Run。 |
 | `IDEMPOTENCY_CONFLICT` | 409 | 同一个幂等键被用于不同输入。 |

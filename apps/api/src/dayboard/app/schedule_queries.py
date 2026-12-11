@@ -112,116 +112,109 @@ def _exclusive_local_end_date(value: datetime, timezone: str) -> date:
     return local.date() + timedelta(days=1)
 
 
-class ScheduleQueryService:
-    def __init__(
-        self, *, calendar_entries: CalendarEntryStore, task_items: TaskItemStore
-    ) -> None:
-        self.calendar_entries = calendar_entries
-        self.task_items = task_items
+async def list_calendar_entries(
+    calendar_entries: CalendarEntryStore,
+    context: UserContext,
+    *,
+    status: Literal["current", "scheduled", "completed", "cancelled", "all"],
+    start_time: datetime | None,
+    end_time: datetime | None,
+    cursor: str | None,
+    limit: int,
+) -> SchedulePage[CalendarEntryView]:
+    cursor_start = None
+    cursor_id = None
+    if cursor:
+        payload = _decode_cursor(cursor, "calendar")
+        try:
+            cursor_start = _cursor_datetime(payload["start_time"])
+            cursor_id = UUID(payload["id"])
+        except (KeyError, TypeError, ValueError, InvalidScheduleCursor) as exc:
+            raise InvalidScheduleCursor("Invalid pagination cursor") from exc
+    entries = await calendar_entries.list_page(
+        context,
+        status=status,
+        start_time=start_time,
+        end_time=end_time,
+        start_date=(
+            start_time.astimezone(ZoneInfo(context.timezone)).date() if start_time else None
+        ),
+        end_date=(_exclusive_local_end_date(end_time, context.timezone) if end_time else None),
+        cursor_start_time=cursor_start,
+        cursor_id=cursor_id,
+        limit=limit + 1,
+    )
+    has_more = len(entries) > limit
+    page_entries = entries[:limit]
+    next_cursor = None
+    if has_more:
+        last = page_entries[-1]
+        if last.start_time is not None:
+            cursor_time = last.start_time
+        else:
+            assert last.scheduled_date is not None
+            cursor_time = datetime.combine(last.scheduled_date, time.min, tzinfo=UTC)
+        next_cursor = _encode_cursor(
+            {"kind": "calendar", "start_time": cursor_time.isoformat(), "id": str(last.id)}
+        )
+    return SchedulePage(
+        items=[CalendarEntryView.from_domain(entry) for entry in page_entries],
+        next_cursor=next_cursor,
+    )
 
-    async def list_calendar_entries(
-        self,
-        context: UserContext,
-        *,
-        status: Literal["current", "scheduled", "completed", "cancelled", "all"],
-        start_time: datetime | None,
-        end_time: datetime | None,
-        cursor: str | None,
-        limit: int,
-    ) -> SchedulePage[CalendarEntryView]:
-        cursor_start = None
-        cursor_id = None
-        if cursor:
-            payload = _decode_cursor(cursor, "calendar")
-            try:
-                cursor_start = _cursor_datetime(payload["start_time"])
-                cursor_id = UUID(payload["id"])
-            except (KeyError, TypeError, ValueError, InvalidScheduleCursor) as exc:
-                raise InvalidScheduleCursor("Invalid pagination cursor") from exc
-        entries = await self.calendar_entries.list_page(
-            context,
-            status=status,
-            start_time=start_time,
-            end_time=end_time,
-            start_date=(
-                start_time.astimezone(ZoneInfo(context.timezone)).date() if start_time else None
-            ),
-            end_date=(_exclusive_local_end_date(end_time, context.timezone) if end_time else None),
-            cursor_start_time=cursor_start,
-            cursor_id=cursor_id,
-            limit=limit + 1,
+async def list_task_items(
+    task_items: TaskItemStore,
+    context: UserContext,
+    *,
+    status: TaskStatus | None,
+    due_kind: Literal["all", "dated", "undated"],
+    due_from: datetime | None,
+    due_to: datetime | None,
+    cursor: str | None,
+    limit: int,
+) -> SchedulePage[TaskItemView]:
+    cursor_due = None
+    cursor_created = None
+    cursor_id = None
+    cursor_has_due = None
+    if cursor:
+        payload = _decode_cursor(cursor, "task")
+        try:
+            cursor_has_due = payload["has_due_at"]
+            if not isinstance(cursor_has_due, bool):
+                raise InvalidScheduleCursor("Invalid pagination cursor")
+            cursor_due = _cursor_datetime(payload["due_at"]) if cursor_has_due else None
+            cursor_created = _cursor_datetime(payload["created_at"])
+            cursor_id = UUID(payload["id"])
+        except (KeyError, TypeError, ValueError, InvalidScheduleCursor) as exc:
+            raise InvalidScheduleCursor("Invalid pagination cursor") from exc
+    tasks = await task_items.list_page(
+        context,
+        status=status,
+        due_kind=due_kind,
+        due_from=due_from,
+        due_to=due_to,
+        cursor_due_at=cursor_due,
+        cursor_created_at=cursor_created,
+        cursor_id=cursor_id,
+        cursor_has_due_at=cursor_has_due,
+        limit=limit + 1,
+    )
+    has_more = len(tasks) > limit
+    page_tasks = tasks[:limit]
+    next_cursor = None
+    if has_more:
+        last = page_tasks[-1]
+        next_cursor = _encode_cursor(
+            {
+                "kind": "task",
+                "has_due_at": last.due_at is not None,
+                "due_at": last.due_at.isoformat() if last.due_at else None,
+                "created_at": last.created_at.isoformat(),
+                "id": str(last.id),
+            }
         )
-        has_more = len(entries) > limit
-        page_entries = entries[:limit]
-        next_cursor = None
-        if has_more:
-            last = page_entries[-1]
-            if last.start_time is not None:
-                cursor_time = last.start_time
-            else:
-                assert last.scheduled_date is not None
-                cursor_time = datetime.combine(last.scheduled_date, time.min, tzinfo=UTC)
-            next_cursor = _encode_cursor(
-                {"kind": "calendar", "start_time": cursor_time.isoformat(), "id": str(last.id)}
-            )
-        return SchedulePage(
-            items=[CalendarEntryView.from_domain(entry) for entry in page_entries],
-            next_cursor=next_cursor,
-        )
-
-    async def list_task_items(
-        self,
-        context: UserContext,
-        *,
-        status: TaskStatus | None,
-        due_kind: Literal["all", "dated", "undated"],
-        due_from: datetime | None,
-        due_to: datetime | None,
-        cursor: str | None,
-        limit: int,
-    ) -> SchedulePage[TaskItemView]:
-        cursor_due = None
-        cursor_created = None
-        cursor_id = None
-        cursor_has_due = None
-        if cursor:
-            payload = _decode_cursor(cursor, "task")
-            try:
-                cursor_has_due = payload["has_due_at"]
-                if not isinstance(cursor_has_due, bool):
-                    raise InvalidScheduleCursor("Invalid pagination cursor")
-                cursor_due = _cursor_datetime(payload["due_at"]) if cursor_has_due else None
-                cursor_created = _cursor_datetime(payload["created_at"])
-                cursor_id = UUID(payload["id"])
-            except (KeyError, TypeError, ValueError, InvalidScheduleCursor) as exc:
-                raise InvalidScheduleCursor("Invalid pagination cursor") from exc
-        tasks = await self.task_items.list_page(
-            context,
-            status=status,
-            due_kind=due_kind,
-            due_from=due_from,
-            due_to=due_to,
-            cursor_due_at=cursor_due,
-            cursor_created_at=cursor_created,
-            cursor_id=cursor_id,
-            cursor_has_due_at=cursor_has_due,
-            limit=limit + 1,
-        )
-        has_more = len(tasks) > limit
-        page_tasks = tasks[:limit]
-        next_cursor = None
-        if has_more:
-            last = page_tasks[-1]
-            next_cursor = _encode_cursor(
-                {
-                    "kind": "task",
-                    "has_due_at": last.due_at is not None,
-                    "due_at": last.due_at.isoformat() if last.due_at else None,
-                    "created_at": last.created_at.isoformat(),
-                    "id": str(last.id),
-                }
-            )
-        return SchedulePage(
-            items=[TaskItemView.from_domain(task) for task in page_tasks],
-            next_cursor=next_cursor,
-        )
+    return SchedulePage(
+        items=[TaskItemView.from_domain(task) for task in page_tasks],
+        next_cursor=next_cursor,
+    )

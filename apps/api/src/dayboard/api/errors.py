@@ -3,12 +3,15 @@ from __future__ import annotations
 from typing import Any
 from collections.abc import Mapping
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 import structlog
+
+from dayboard.domain.errors import ConversationArchivedError, ConversationNotFoundError
 
 
 logger = structlog.get_logger(__name__)
@@ -81,8 +84,26 @@ async def api_problem_handler(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def conversation_not_found_handler(request: Request, _: Exception) -> JSONResponse:
+    return _response(
+        request,
+        status_code=status.HTTP_404_NOT_FOUND,
+        code="THREAD_NOT_FOUND",
+        message="Conversation thread not found",
+    )
+
+
+async def conversation_archived_handler(request: Request, _: Exception) -> JSONResponse:
+    return _response(
+        request,
+        status_code=status.HTTP_409_CONFLICT,
+        code="THREAD_ARCHIVED",
+        message="Conversation thread is archived",
+    )
+
+
 async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, HTTPException)
+    assert isinstance(exc, StarletteHTTPException)
     details = exc.detail if isinstance(exc.detail, dict) else None
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
     return _response(
@@ -125,6 +146,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 def configure_error_handling(app: FastAPI) -> None:
     app.add_exception_handler(ApiProblem, api_problem_handler)
-    app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(ConversationNotFoundError, conversation_not_found_handler)
+    app.add_exception_handler(ConversationArchivedError, conversation_archived_handler)
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

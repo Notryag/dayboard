@@ -175,7 +175,7 @@ Run 处于活动状态或失败时，紧凑活动视图会展开；成功完成�
 
 SSE endpoint 接受 `Last-Event-ID`，并通过 Redis StreamBridge cursor 订阅。如果 cursor 早于保留的实时历史，bridge 会发出 `stream_replay_gap`。Web 客户端会重新加载已持久化的会话历史；Run 到达终态结果后，客户端会忽略较晚的重放恢复。
 
-如果实时终态事件不可用，SSE endpoint 会从 PostgreSQL 读取终态 Run 状态，并发出相应的终态事件。页面重新加载时会请求 Thread 的 active Run，并在存在时重新加入。
+SSE 在开始订阅和收到心跳时读取 PostgreSQL 中的 Run 状态，检查到终态时发送相应的事件。每次读取都在等待 Redis 或发送事件前结束数据库事务。页面重新加载时会请求 Thread 的 active Run，并在存在时重新加入。
 
 历史 assistant 消息会从其持久化的、带版本的 presentation 渲染调度卡片。实时 SSE 和刷新恢复使用相同的类型化片段，并由浏览器测试验证刷新后卡片保持一致。历史不会通过 `created_by_run_id` 查询当前业务行，因为这些行可能已在原始会话之后发生变化。
 

@@ -269,6 +269,9 @@ async def get_user_context(
             timezone=profile.timezone,
             locale=profile.locale,
         )
+        if eval_account is not None:
+            # The identity snapshot is complete. Release the read transaction.
+            await session.rollback()
         request.state.authentication_kind = authentication_kind
     structlog.contextvars.bind_contextvars(user_id=str(context.user_id))
     return context
@@ -286,6 +289,7 @@ async def register(
     del request
     username = _normalized(body.username)
     email = _normalized(str(body.email)) if body.email else None
+    hashed_password = await asyncio.to_thread(password_hash.hash, body.password)
     user = UserRow(username=username, email=email, display_name=body.display_name)
     session.add(user)
     await session.flush()
@@ -294,7 +298,7 @@ async def register(
         timezone=settings.default_timezone,
         locale=body.locale,
     )
-    credential = UserCredentialRow(user_id=user.id, password_hash=password_hash.hash(body.password))
+    credential = UserCredentialRow(user_id=user.id, password_hash=hashed_password)
     raw_token = secrets.token_urlsafe(32)
     user_session = UserSessionRow(
         user_id=user.id,

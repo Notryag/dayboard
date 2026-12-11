@@ -17,11 +17,11 @@ from dayboard.app.schedule_queries import (
     InvalidScheduleCursor,
     SchedulePage,
     TaskItemView,
+    list_calendar_entries as query_calendar_entries,
+    list_task_items as query_task_items,
 )
-from dayboard.composition.scheduling import (
-    build_schedule_query_service,
-    build_scheduling_service,
-)
+from dayboard.composition.scheduling import build_scheduling_service
+from dayboard.db.repositories import CalendarEntryRepository, TaskItemRepository
 from dayboard.db.session import get_session
 from dayboard.domain.calendar import CalendarTimingKind
 from dayboard.domain.tasks import TaskStatus
@@ -112,7 +112,8 @@ async def list_calendar_entries(
         )
     _validate_aware_range(from_time, to_time, "from", "to")
     try:
-        return await build_schedule_query_service(session).list_calendar_entries(
+        return await query_calendar_entries(
+            CalendarEntryRepository(session),
             user_context,
             status=calendar_status,
             start_time=from_time,
@@ -165,7 +166,8 @@ async def list_task_items(
     _validate_aware_range(due_from, due_to, "due_from", "due_to")
     resolved_status = None if task_status == "all" else TaskStatus(task_status)
     try:
-        return await build_schedule_query_service(session).list_task_items(
+        return await query_task_items(
+            TaskItemRepository(session),
             user_context,
             status=resolved_status,
             due_kind=due_kind,

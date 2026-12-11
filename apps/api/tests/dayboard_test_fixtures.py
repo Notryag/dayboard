@@ -124,10 +124,8 @@ async def api_app(db_session: AsyncSession, user_context: UserContext):
     from dayboard.api.auth import get_user_context
     from dayboard.api.dependencies import (
         get_command_dispatcher,
-        get_command_service,
         get_stream_bridge,
     )
-    from dayboard.composition.commands import build_command_service
     from dayboard.db.session import get_session
     from dayboard.main import app
 
@@ -141,7 +139,6 @@ async def api_app(db_session: AsyncSession, user_context: UserContext):
     stream_bridge = TestStreamBridge()
     app.dependency_overrides[get_session] = override_session
     app.dependency_overrides[get_user_context] = override_user_context
-    app.dependency_overrides[get_command_service] = lambda: build_command_service(db_session)
     app.dependency_overrides[get_command_dispatcher] = lambda: dispatcher
     app.dependency_overrides[get_stream_bridge] = lambda: stream_bridge
     app.state.test_command_dispatcher = dispatcher

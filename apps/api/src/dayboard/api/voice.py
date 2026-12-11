@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import structlog
@@ -13,14 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dayboard.api.auth import get_user_context
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
-from dayboard.app.voice import VoiceProviderFailure
+from dayboard.app.voice import VoiceProviderFailure, VoiceTranscriptionService
 from dayboard.app.voice_ports import AudioInput, SpeechToTextProvider
-from dayboard.composition.voice import build_voice_service
 from dayboard.config import Settings, get_settings
 from dayboard.db.session import get_session
+from dayboard.db.voice_repositories import VoiceTranscriptRepository
 from dayboard.domain.voice import VoiceCapabilities, VoiceTranscript
 from dayboard.integrations.audio_probe import (
-    AudioMetadataProbe,
     AudioProbeUnavailableError,
     InvalidAudioError,
     PyavAudioMetadataProbe,
@@ -73,10 +72,6 @@ def get_speech_provider(request: Request) -> SpeechToTextProvider:
     return provider
 
 
-def get_audio_metadata_probe() -> AudioMetadataProbe:
-    return AUDIO_METADATA_PROBE
-
-
 @router.post("/api/voice/metrics/startup", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit(lambda: get_settings().rate_limit_voice)
 async def record_voice_startup_metric(
@@ -101,12 +96,11 @@ async def record_voice_startup_metric(
 @limiter.limit(lambda: get_settings().rate_limit_voice)
 async def create_voice_transcription(
     request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
     audio: UploadFile = File(...),
     language: str | None = Form(default="zh"),
-    session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
     provider: SpeechToTextProvider = Depends(get_speech_provider),
-    audio_probe: AudioMetadataProbe = Depends(get_audio_metadata_probe),
     settings: Settings = Depends(get_settings),
 ) -> VoiceTranscript:
     del request
@@ -133,7 +127,7 @@ async def create_voice_transcription(
             details={"max_upload_bytes": settings.asr_max_upload_bytes},
         )
     try:
-        metadata = await audio_probe.inspect(content, content_type=content_type)
+        metadata = await AUDIO_METADATA_PROBE.inspect(content, content_type=content_type)
     except InvalidAudioError as exc:
         raise ApiProblem(
             status_code=422,
@@ -160,8 +154,9 @@ async def create_voice_transcription(
             message="Audio recording is too long",
             details={"max_duration_seconds": settings.asr_max_audio_seconds},
         )
+    service = VoiceTranscriptionService(VoiceTranscriptRepository(session))
     try:
-        return await build_voice_service(session).transcribe(
+        return await service.transcribe(
             user_context,
             provider,
             AudioInput(
@@ -201,13 +196,10 @@ async def get_voice_capabilities(
 )
 async def get_voice_transcription(
     transcript_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    session: Annotated[AsyncSession, Depends(get_session)],
     user_context: UserContext = Depends(get_user_context),
 ) -> VoiceTranscript:
-    transcript = await build_voice_service(session).get(
-        user_context,
-        transcript_id,
-    )
+    transcript = await VoiceTranscriptRepository(session).get(user_context, transcript_id)
     if transcript is None:
         raise HTTPException(status_code=404, detail="Voice transcript not found")
     return transcript

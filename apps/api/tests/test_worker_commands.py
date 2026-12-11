@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 from dayboard.workers.commands import WorkerSettings, execute_command_run
@@ -31,15 +32,8 @@ async def test_worker_restores_execution_context_from_persisted_run(monkeypatch)
                 user_id=user_id,
             )
 
-    class FakeRunExecutionScope:
-        def __init__(self) -> None:
-            self.platform = SimpleNamespace(runs=FakeRunService())
-
-        async def execute(self, context, requested_run_id):
-            captured["context"] = context
-            captured["run_id"] = requested_run_id
-
-    scope = FakeRunExecutionScope()
+    coordinator = SimpleNamespace(runs=FakeRunService(), execute=AsyncMock())
+    scope = SimpleNamespace(coordinator=coordinator, driver=object())
 
     monkeypatch.setattr(
         "dayboard.workers.commands.SessionLocal",
@@ -57,7 +51,10 @@ async def test_worker_restores_execution_context_from_persisted_run(monkeypatch)
         str(run_id),
     )
 
-    assert captured["context"].user_id == user_id
-    assert captured["run_id"] == run_id
+    coordinator.execute.assert_awaited_once()
+    context, executed_run_id, driver = coordinator.execute.await_args.args
+    assert context.user_id == user_id
+    assert executed_run_id == run_id
+    assert driver is scope.driver
     assert captured["session"] is not None
     assert captured["checkpointer"] == "checkpoint"

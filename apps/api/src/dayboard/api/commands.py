@@ -6,22 +6,24 @@ from uuid import UUID
 from dayboard.domain.commands import CommandSubmission
 from dayboard.domain.errors import (
     ActiveThreadRunError,
-    ConversationArchivedError,
     IdempotencyConflictError,
     InteractionConflictError,
 )
 from dayboard.domain.identity import UserContext
 from fastapi import APIRouter, Depends, Header, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.api.auth import get_user_context
-from dayboard.api.dependencies import get_command_dispatcher, get_command_service
+from dayboard.api.dependencies import get_command_dispatcher
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
 from dayboard.app.clarifications import ClarificationStateError
 from dayboard.app.command_dispatcher import RedisCommandDispatcher
 from dayboard.app.command_schemas import CommandRequest, CommandRunResponse
 from dayboard.app.commands import CommandService
+from dayboard.composition.commands import build_command_service
 from dayboard.config import get_settings
+from dayboard.db.session import get_session
 from dayboard.domain.interactions import (
     ClarificationChoiceRequest,
 )
@@ -67,12 +69,13 @@ router = APIRouter()
 async def create_command_run(
     request: Request,
     body: CommandRequest,
+    session: Annotated[AsyncSession, Depends(get_session)],
     user_context: UserContext = Depends(get_user_context),
-    service: CommandService = Depends(get_command_service),
     dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
+    service = build_command_service(session)
     try:
         creation = await service.create_or_get_command_run(
             user_context,
@@ -104,12 +107,13 @@ async def create_thread_command_run(
     request: Request,
     thread_id: UUID,
     body: CommandRequest,
+    session: Annotated[AsyncSession, Depends(get_session)],
     user_context: UserContext = Depends(get_user_context),
-    service: CommandService = Depends(get_command_service),
     dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
+    service = build_command_service(session)
     try:
         creation = await service.create_or_get_command_run(
             user_context,
@@ -117,18 +121,6 @@ async def create_thread_command_run(
             idempotency_key=idempotency_key,
             thread_id=thread_id,
         )
-    except ConversationArchivedError as exc:
-        raise ApiProblem(
-            status_code=409,
-            code="THREAD_ARCHIVED",
-            message=str(exc),
-        ) from exc
-    except LookupError as exc:
-        raise ApiProblem(
-            status_code=404,
-            code="THREAD_NOT_FOUND",
-            message="Conversation thread not found",
-        ) from exc
     except IdempotencyConflictError as exc:
         raise ApiProblem(
             status_code=409,
@@ -154,12 +146,13 @@ async def respond_to_clarification(
     request: Request,
     thread_id: UUID,
     body: ClarificationChoiceRequest,
+    session: Annotated[AsyncSession, Depends(get_session)],
     user_context: UserContext = Depends(get_user_context),
-    service: CommandService = Depends(get_command_service),
     dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
+    service = build_command_service(session)
     try:
         creation = await service.create_or_get_clarification_run(
             user_context,
@@ -168,18 +161,6 @@ async def respond_to_clarification(
             option_key=body.option_key,
             idempotency_key=idempotency_key,
         )
-    except ConversationArchivedError as exc:
-        raise ApiProblem(
-            status_code=409,
-            code="THREAD_ARCHIVED",
-            message=str(exc),
-        ) from exc
-    except LookupError as exc:
-        raise ApiProblem(
-            status_code=404,
-            code="THREAD_NOT_FOUND",
-            message="Conversation thread not found",
-        ) from exc
     except (
         ClarificationStateError,
         IdempotencyConflictError,

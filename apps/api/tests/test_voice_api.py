@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.app.voice_ports import SpeechTranscriptionResult, TranscriptionError
-from dayboard.api.voice import get_audio_metadata_probe, get_speech_provider
+from dayboard.api.voice import get_speech_provider
 from dayboard.config import Settings, get_settings
 from dayboard.db.models import VoiceTranscriptRow
 from dayboard.integrations.audio_probe import AudioMetadata, InvalidAudioError
@@ -76,9 +76,10 @@ async def test_voice_startup_metric_is_logged_without_product_persistence(
 
 async def test_voice_upload_returns_editable_transcript_and_persists_metadata(
     api_app: FastAPI,
+    monkeypatch,
 ) -> None:
     api_app.dependency_overrides[get_speech_provider] = SuccessfulSpeechProvider
-    api_app.dependency_overrides[get_audio_metadata_probe] = FixedAudioProbe
+    monkeypatch.setattr("dayboard.api.voice.AUDIO_METADATA_PROBE", FixedAudioProbe())
     async with AsyncClient(
         transport=ASGITransport(app=api_app),
         base_url="http://test",
@@ -124,6 +125,7 @@ async def test_voice_upload_rejects_unsupported_audio_before_provider_call(
 async def test_voice_provider_failure_is_recorded_without_exposing_details(
     api_app: FastAPI,
     db_session: AsyncSession,
+    monkeypatch,
 ) -> None:
     class FailingSpeechProvider:
         name = "failing"
@@ -133,7 +135,7 @@ async def test_voice_provider_failure_is_recorded_without_exposing_details(
             raise TranscriptionError("provider temporarily unavailable")
 
     api_app.dependency_overrides[get_speech_provider] = FailingSpeechProvider
-    api_app.dependency_overrides[get_audio_metadata_probe] = FixedAudioProbe
+    monkeypatch.setattr("dayboard.api.voice.AUDIO_METADATA_PROBE", FixedAudioProbe())
     async with AsyncClient(
         transport=ASGITransport(app=api_app),
         base_url="http://test",
@@ -152,9 +154,9 @@ async def test_voice_provider_failure_is_recorded_without_exposing_details(
     assert row.error_message == "provider temporarily unavailable"
 
 
-async def test_voice_upload_rejects_audio_over_duration_limit(api_app: FastAPI) -> None:
+async def test_voice_upload_rejects_audio_over_duration_limit(api_app: FastAPI, monkeypatch) -> None:
     api_app.dependency_overrides[get_speech_provider] = SuccessfulSpeechProvider
-    api_app.dependency_overrides[get_audio_metadata_probe] = lambda: FixedAudioProbe(6000)
+    monkeypatch.setattr("dayboard.api.voice.AUDIO_METADATA_PROBE", FixedAudioProbe(6000))
     api_app.dependency_overrides[get_settings] = lambda: Settings(
         DAYBOARD_ASR_MAX_AUDIO_SECONDS=5,
         DAYBOARD_RATE_LIMIT_ENABLED=False,
@@ -174,14 +176,14 @@ async def test_voice_upload_rejects_audio_over_duration_limit(api_app: FastAPI) 
     assert response.json()["error"]["details"] == {"max_duration_seconds": 5}
 
 
-async def test_voice_upload_rejects_unreadable_audio(api_app: FastAPI) -> None:
+async def test_voice_upload_rejects_unreadable_audio(api_app: FastAPI, monkeypatch) -> None:
     class InvalidAudioProbe:
         async def inspect(self, content: bytes, *, content_type: str) -> AudioMetadata:
             del content, content_type
             raise InvalidAudioError("provider detail must not be returned")
 
     api_app.dependency_overrides[get_speech_provider] = SuccessfulSpeechProvider
-    api_app.dependency_overrides[get_audio_metadata_probe] = InvalidAudioProbe
+    monkeypatch.setattr("dayboard.api.voice.AUDIO_METADATA_PROBE", InvalidAudioProbe())
 
     async with AsyncClient(
         transport=ASGITransport(app=api_app),

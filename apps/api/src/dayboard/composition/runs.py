@@ -24,9 +24,10 @@ from dayboard.agent.run_execution import (
 from dayboard.app.provider_usage_ports import ProviderUsageSettlementPort
 from dayboard.app.run_execution_coordinator import RunExecutionCoordinator
 from dayboard.composition.platform import open_runtime_event_service
-from dayboard.composition.provider_usage import build_provider_usage_settlement
 from dayboard.config import Settings, get_settings
 from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
+from dayboard.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
+from dayboard.db.session import SessionLocal
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +85,7 @@ def build_run_execution_scope(
         conversations=coordinator.conversations,
         runs=coordinator.runs,
         budget_guard=budget_guard or ProviderBudgetGuard(resolved_settings),
-        provider_usage=provider_usage or build_provider_usage_settlement(),
+        provider_usage=provider_usage or SqlAlchemyProviderUsageSettlement(SessionLocal),
         open_event_service=open_runtime_event_service,
         agent_factory=build_dayboard_agent_factory(
             resolved_settings,

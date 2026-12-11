@@ -9,7 +9,7 @@ from dayboard.app.voice_ports import (
     AudioInput,
     SpeechToTextProvider,
     TranscriptionError,
-    VoiceUnitOfWork,
+    VoiceTranscriptStore,
 )
 from dayboard.domain.voice import VoiceTranscript
 
@@ -23,9 +23,8 @@ class VoiceProviderFailure(RuntimeError):
 
 
 class VoiceTranscriptionService:
-    def __init__(self, unit_of_work: VoiceUnitOfWork) -> None:
-        self.unit_of_work = unit_of_work
-        self.transcripts = unit_of_work.transcripts
+    def __init__(self, transcripts: VoiceTranscriptStore) -> None:
+        self.transcripts = transcripts
 
     async def _persist_failure(
         self,
@@ -42,7 +41,6 @@ class VoiceTranscriptionService:
             raise VoiceTranscriptTransitionError(
                 "Voice transcript was not processing when the provider failed"
             )
-        await self.unit_of_work.commit()
 
     async def transcribe(
         self,
@@ -53,18 +51,12 @@ class VoiceTranscriptionService:
         language: str | None = None,
         vocabulary: list[str] | None = None,
     ) -> VoiceTranscript:
-        try:
-            processing = await self.transcripts.create(
-                context,
-                filename=audio.filename,
-                content_type=audio.content_type,
-                audio_size_bytes=len(audio.content),
-            )
-            # The processing record must be durable before waiting on an external provider.
-            await self.unit_of_work.commit()
-        except Exception:
-            await self.unit_of_work.rollback()
-            raise
+        processing = await self.transcripts.create(
+            context,
+            filename=audio.filename,
+            content_type=audio.content_type,
+            audio_size_bytes=len(audio.content),
+        )
 
         try:
             result = await provider.transcribe(
@@ -73,15 +65,11 @@ class VoiceTranscriptionService:
                 vocabulary=vocabulary,
             )
         except asyncio.CancelledError:
-            try:
-                await self._persist_failure(
-                    context,
-                    processing.id,
-                    "Speech transcription was cancelled",
-                )
-            except Exception:
-                await self.unit_of_work.rollback()
-                raise
+            await self._persist_failure(
+                context,
+                processing.id,
+                "Speech transcription was cancelled",
+            )
             raise
         except Exception as exc:
             safe_message = (
@@ -89,38 +77,14 @@ class VoiceTranscriptionService:
                 if isinstance(exc, TranscriptionError)
                 else "Unexpected speech provider failure"
             )
-            try:
-                await self._persist_failure(
-                    context,
-                    processing.id,
-                    safe_message,
-                )
-            except Exception:
-                await self.unit_of_work.rollback()
-                raise
+            await self._persist_failure(context, processing.id, safe_message)
             raise VoiceProviderFailure("Speech transcription failed") from exc
 
         if result.duration_ms is None and audio.duration_ms is not None:
             result = result.model_copy(update={"duration_ms": audio.duration_ms})
-        try:
-            completed = await self.transcripts.complete_processing(
-                context,
-                processing.id,
-                result,
+        completed = await self.transcripts.complete_processing(context, processing.id, result)
+        if completed is None:
+            raise VoiceTranscriptTransitionError(
+                "Voice transcript was not processing when the provider completed"
             )
-            if completed is None:
-                raise VoiceTranscriptTransitionError(
-                    "Voice transcript was not processing when the provider completed"
-                )
-            await self.unit_of_work.commit()
-        except Exception:
-            await self.unit_of_work.rollback()
-            raise
         return completed
-
-    async def get(
-        self,
-        context: UserContext,
-        transcript_id: UUID,
-    ) -> VoiceTranscript | None:
-        return await self.transcripts.get(context, transcript_id)

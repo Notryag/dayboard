@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -65,7 +66,7 @@ class AccountRecoveryService:
 
     async def reset_password(self, token: str, new_password: str) -> bool:
         # Hash before taking database locks and for both valid and invalid tokens.
-        new_password_hash = self.password_hasher.hash(new_password)
+        new_password_hash = await asyncio.to_thread(self.password_hasher.hash, new_password)
         return await self.recovery.consume_active_token(
             token_hash=token_digest(token),
             password_hash=new_password_hash,

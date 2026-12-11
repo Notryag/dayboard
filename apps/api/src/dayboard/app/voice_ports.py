@@ -48,6 +48,8 @@ class SpeechToTextProvider(Protocol):
 
 
 class VoiceTranscriptStore(Protocol):
+    """Transcript writes are committed before the store returns."""
+
     async def create(
         self,
         context: UserContext,
@@ -70,17 +72,3 @@ class VoiceTranscriptStore(Protocol):
         transcript_id: UUID,
         message: str,
     ) -> VoiceTranscript | None: ...
-
-    async def get(
-        self,
-        context: UserContext,
-        transcript_id: UUID,
-    ) -> VoiceTranscript | None: ...
-
-
-class VoiceUnitOfWork(Protocol):
-    transcripts: VoiceTranscriptStore
-
-    async def commit(self) -> None: ...
-
-    async def rollback(self) -> None: ...

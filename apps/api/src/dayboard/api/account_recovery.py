@@ -3,20 +3,23 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
+from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
-from dayboard.composition.account_recovery import build_account_recovery_service
+from dayboard.app.account_recovery import AccountRecoveryService
 from dayboard.config import Settings, get_settings
+from dayboard.db.account_recovery_repository import AccountRecoveryRepository
 from dayboard.db.session import get_session
 from dayboard.integrations.email import PasswordResetMailer, SmtpPasswordResetMailer
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 logger = structlog.get_logger(__name__)
+password_hasher = PasswordHash.recommended()
 
 
 class PasswordResetRequest(BaseModel):
@@ -112,7 +115,7 @@ async def request_password_reset(
         )
 
     async with session.begin():
-        service = build_account_recovery_service(session)
+        service = AccountRecoveryService(AccountRecoveryRepository(session), password_hasher)
         issued = await service.issue_token(
             str(body.email),
             ttl_seconds=settings.password_reset_ttl_seconds,
@@ -149,7 +152,7 @@ async def confirm_password_reset(
 ) -> None:
     del request
     async with session.begin():
-        service = build_account_recovery_service(session)
+        service = AccountRecoveryService(AccountRecoveryRepository(session), password_hasher)
         if not await service.reset_password(body.token, body.password):
             raise ApiProblem(
                 status_code=400,

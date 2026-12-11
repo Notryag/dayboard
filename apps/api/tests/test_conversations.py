@@ -21,12 +21,12 @@ from dayboard.app.conversation_presentations import (
 from dayboard.composition.commands import build_command_service
 from dayboard.composition.platform import build_conversation_service
 from dayboard.composition.platform import build_run_service
-from dayboard.composition.provider_usage import build_provider_usage_settlement
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.config import Settings
 from dayboard.domain.errors import InteractionConflictError
 from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRunStatus
+from dayboard.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
 from dayboard.db.session import SessionLocal
 from dayboard.domain.interactions import ClarificationPayload
 from fake_runtime import fake_executor_factory
@@ -50,7 +50,7 @@ def _run_scope(
     return build_run_execution_scope(
         session,
         stream_bridge=stream_bridge or MemoryStreamBridge(),
-        provider_usage=build_provider_usage_settlement(),
+        provider_usage=SqlAlchemyProviderUsageSettlement(SessionLocal),
         settings=Settings(
             APP_MODEL_NAME="openai:gpt-test",
             DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
