@@ -749,6 +749,7 @@ async def _main(args: argparse.Namespace) -> int:
                 "/api/auth/login", json={"identifier": args.login_identifier, "password": password}
             )
             login.raise_for_status()
+            client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
         elif eval_token:
             if args.preserve_active_schedule:
                 preflight = {"performed": False, "reason": "preserved_by_request"}

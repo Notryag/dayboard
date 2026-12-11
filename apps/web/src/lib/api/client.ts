@@ -1,3 +1,5 @@
+import { sessionAuthorization, setSessionToken } from "./sessionToken";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -12,6 +14,11 @@ export class ApiError extends Error {
 }
 
 export const authenticationRequiredEvent = "dayboard:authentication-required";
+
+export function clearSession() {
+  setSessionToken(null);
+  window.dispatchEvent(new Event(authenticationRequiredEvent));
+}
 
 type ApiErrorEnvelope = {
   error?: {
@@ -55,9 +62,16 @@ export function apiBaseUrl() {
   return process.env.NEXT_PUBLIC_DAYBOARD_API_BASE_URL ?? "http://127.0.0.1:8000";
 }
 
-export async function apiErrorFromResponse(response: Response): Promise<ApiError> {
-  if (response.status === 401 && typeof window !== "undefined") {
-    window.dispatchEvent(new Event(authenticationRequiredEvent));
+export async function apiErrorFromResponse(
+  response: Response,
+  authorization: string | null,
+): Promise<ApiError> {
+  if (
+    response.status === 401
+    && typeof window !== "undefined"
+    && authorization === sessionAuthorization()
+  ) {
+    clearSession();
   }
   let body: ApiErrorEnvelope = {};
   try {

@@ -15,7 +15,6 @@ function AuthContent({ children }: { children: React.ReactNode }) {
     account,
     isLoading,
     login,
-    logout,
     passwordResetAvailable,
     recoveryError,
     register,
@@ -80,8 +79,7 @@ function AuthContent({ children }: { children: React.ReactNode }) {
 
   const isRecovery = mode === "forgot" || mode === "reset";
 
-  async function resetCompleted() {
-    await logout();
+  function resetCompleted() {
     setResetToken(null);
     setMode("login");
     setNotice(t("auth.passwordUpdated"));

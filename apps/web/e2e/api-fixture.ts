@@ -122,8 +122,7 @@ function account() {
 
 function corsHeaders(contentType = "application/json") {
   return {
-    "access-control-allow-credentials": "true",
-    "access-control-allow-headers": "content-type,idempotency-key",
+    "access-control-allow-headers": "authorization,content-type,idempotency-key,last-event-id",
     "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
     "access-control-allow-origin": "http://127.0.0.1:3100",
     "content-type": contentType,
@@ -172,6 +171,14 @@ export async function installApiFixture(
     ...initial,
   };
   let sequence = 0;
+  const sessionToken = "dbs_e2e-session";
+  if (state.account) {
+    await page.addInitScript((token) => {
+      if (sessionStorage.getItem("dayboard-fixture-seeded")) return;
+      sessionStorage.setItem("dayboard-fixture-seeded", "true");
+      localStorage.setItem("dayboard-session-token", token);
+    }, sessionToken);
+  }
 
   await page.route("http://127.0.0.1:8000/**", async (route) => {
     const request = route.request();
@@ -188,19 +195,18 @@ export async function installApiFixture(
       return;
     }
     if (path === "/api/auth/capabilities") return json(route, { password_reset_available: true });
-    if (path === "/api/auth/me") {
-      return state.account
-        ? json(route, state.account)
-        : json(route, { error: { code: "AUTHENTICATION_REQUIRED", message: "Auth required" } }, 401);
-    }
     if (path === "/api/auth/register" || path === "/api/auth/login") {
       state.account = account();
-      return json(route, state.account);
+      return json(route, { ...state.account, access_token: sessionToken });
     }
     if (path === "/api/auth/logout") {
       state.account = null;
       return json(route, { ok: true });
     }
+    if (!state.account || request.headers().authorization !== `Bearer ${sessionToken}`) {
+      return json(route, { error: { code: "AUTHENTICATION_REQUIRED", message: "Auth required" } }, 401);
+    }
+    if (path === "/api/auth/me") return json(route, state.account);
     if (path === "/api/voice/capabilities") {
       return json(route, {
         available: state.voiceAvailable,

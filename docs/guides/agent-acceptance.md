@@ -27,7 +27,7 @@ uv run python scripts/agent_acceptance.py \
 ```
 
 已认证部署需要专用验收账号。通过 `DAYBOARD_ACCEPTANCE_IDENTIFIER`（或 `--login-identifier`）提供用户名或电子邮件，只能通过
-`DAYBOARD_ACCEPTANCE_PASSWORD` 提供密码。运行器只登录一次并复用返回的 session cookie；不会打印密码。不要将这两个值放入已提交的环境文件或 shell history，
+`DAYBOARD_ACCEPTANCE_PASSWORD` 提供密码。运行器只登录一次并在后续请求中发送返回的 Bearer token。不要将这些凭据放入已提交的环境文件或 shell history，
 并应从 deployment secret store 加载密码。
 
 每个轮次记录终止状态、耗时、预期和实际完成的工具、缺失工具、结果文本、Run ID 和 Thread ID。进程以非零状态退出表示至少一项预期失败。场景在首个失败轮次后停止，以免失败的设置触发无效或昂贵的依赖命令；`skipped_turns` 报告剩余轮次。使用返回的 Run ID 检查其持久化事件。

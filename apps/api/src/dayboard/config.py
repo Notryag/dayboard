@@ -21,15 +21,11 @@ class Settings(BaseSettings):
     auth_mode: Literal["development", "password"] = Field(
         default="development", alias="DAYBOARD_AUTH_MODE"
     )
-    auth_session_cookie_name: str = Field(
-        default="dayboard_session", alias="DAYBOARD_AUTH_SESSION_COOKIE_NAME"
-    )
     auth_session_ttl_seconds: int = Field(
         default=30 * 24 * 60 * 60,
         alias="DAYBOARD_AUTH_SESSION_TTL_SECONDS",
         ge=3600,
     )
-    auth_cookie_secure: bool = Field(default=False, alias="DAYBOARD_AUTH_COOKIE_SECURE")
     eval_auth_token_sha256: SecretStr | None = Field(
         default=None,
         alias="DAYBOARD_EVAL_AUTH_TOKEN_SHA256",
@@ -276,10 +272,6 @@ class Settings(BaseSettings):
             return self
         if self.auth_mode != "password":
             raise ValueError("Production requires DAYBOARD_AUTH_MODE=password")
-        if not self.auth_cookie_secure:
-            raise ValueError(
-                "Password auth in production requires DAYBOARD_AUTH_COOKIE_SECURE=true"
-            )
         return self
 
     @property

@@ -10,7 +10,7 @@ import styles from "./auth.module.css";
 type PasswordRecoveryFormProps = {
   resetToken: string | null;
   onBack: () => void;
-  onResetCompleted: () => Promise<void>;
+  onResetCompleted: () => void;
 };
 
 export function PasswordRecoveryForm({
@@ -55,7 +55,7 @@ export function PasswordRecoveryForm({
     setIsSubmitting(true);
     try {
       await confirmPasswordReset(resetToken, password);
-      await onResetCompleted();
+      onResetCompleted();
     } catch (caught) {
       setError(userFacingApiError(caught, t("auth.invalidOrExpiredResetLink"), locale));
     } finally {

@@ -60,7 +60,6 @@ async def test_register_login_logout_and_resolve_user_context(
 ) -> None:
     settings = Settings(
         DAYBOARD_AUTH_MODE="password",
-        DAYBOARD_AUTH_COOKIE_SECURE=False,
         DAYBOARD_RATE_LIMIT_ENABLED=False,
     )
 
@@ -84,7 +83,10 @@ async def test_register_login_logout_and_resolve_user_context(
             assert registered.json()["username"] == "alice.test"
             assert registered.json()["email"] == "alice@example.com"
             assert registered.json()["timezone"] == "Asia/Shanghai"
-            assert "HttpOnly" in registered.headers["set-cookie"]
+            token = registered.json()["access_token"]
+            assert registered.headers["cache-control"] == "no-store"
+            assert "set-cookie" not in registered.headers
+            client.headers["Authorization"] = f"Bearer {token}"
 
             credential = await db_session.scalar(select(UserCredentialRow))
             stored_session = await db_session.scalar(select(UserSessionRow))
@@ -92,20 +94,21 @@ async def test_register_login_logout_and_resolve_user_context(
             assert credential is not None
             assert credential.password_hash != "correct-horse-battery-staple"
             assert stored_session is not None
-            assert "dayboard_session" not in stored_session.token_hash
-            assert len(stored_session.token_hash) == 64
+            assert stored_session.token_hash == sha256(token.encode()).hexdigest()
             assert profile is not None
             assert profile.timezone == "Asia/Shanghai"
 
             me = await client.get("/api/auth/me")
             assert me.status_code == 200
             assert me.json()["timezone"] == "Asia/Shanghai"
+            assert "access_token" not in me.json()
             owned_thread = await client.post("/api/threads", json={"title": "Private"})
             assert owned_thread.status_code == 201
 
             logged_out = await client.post("/api/auth/logout")
             assert logged_out.status_code == 204
             assert (await client.get("/api/auth/me")).status_code == 401
+            del client.headers["Authorization"]
 
             rejected = await client.post(
                 "/api/auth/login",
@@ -120,6 +123,7 @@ async def test_register_login_logout_and_resolve_user_context(
                 },
             )
             assert logged_in.status_code == 200
+            assert logged_in.json()["access_token"] != token
     finally:
         app.dependency_overrides.clear()
 
@@ -129,7 +133,6 @@ async def test_eval_bearer_token_resolves_only_configured_active_identity(
 ) -> None:
     settings = Settings(
         DAYBOARD_AUTH_MODE="password",
-        DAYBOARD_AUTH_COOKIE_SECURE=False,
         DAYBOARD_RATE_LIMIT_ENABLED=False,
     )
 
@@ -152,12 +155,10 @@ async def test_eval_bearer_token_resolves_only_configured_active_identity(
             raw_token = "dayboard-eval-test-token"
             settings = Settings(
                 DAYBOARD_AUTH_MODE="password",
-                DAYBOARD_AUTH_COOKIE_SECURE=False,
                 DAYBOARD_RATE_LIMIT_ENABLED=False,
                 DAYBOARD_EVAL_AUTH_TOKEN_SHA256=sha256(raw_token.encode()).hexdigest(),
                 DAYBOARD_EVAL_USER_ID=identity["user_id"],
             )
-            client.cookies.clear()
 
             me = await client.get(
                 "/api/auth/me",
@@ -244,6 +245,12 @@ async def test_password_reset_is_private_single_use_and_revokes_sessions(
                 json={"token": raw_token, "password": "replacement-password-456"},
             )
             assert changed.status_code == 204
+            assert (
+                await client.get(
+                    "/api/auth/me",
+                    headers={"Authorization": f"Bearer {registered.json()['access_token']}"},
+                )
+            ).status_code == 401
             assert all(
                 row.revoked_at is not None
                 for row in (await db_session.scalars(select(UserSessionRow))).all()
@@ -313,21 +320,21 @@ async def test_password_sessions_cannot_read_another_users_thread(
             AsyncClient(transport=transport, base_url="http://test") as alice,
             AsyncClient(transport=transport, base_url="http://test") as bob,
         ):
-            assert (
-                await alice.post(
-                    "/api/auth/register",
-                    json={"username": "alice-isolation", "password": "alice-password-123"},
-                )
-            ).status_code == 201
+            registered = await alice.post(
+                "/api/auth/register",
+                json={"username": "alice-isolation", "password": "alice-password-123"},
+            )
+            assert registered.status_code == 201
+            alice.headers["Authorization"] = f"Bearer {registered.json()['access_token']}"
             thread = await alice.post("/api/threads", json={"title": "Alice only"})
             assert thread.status_code == 201
 
-            assert (
-                await bob.post(
-                    "/api/auth/register",
-                    json={"username": "bob-isolation", "password": "bob-password-12345"},
-                )
-            ).status_code == 201
+            registered = await bob.post(
+                "/api/auth/register",
+                json={"username": "bob-isolation", "password": "bob-password-12345"},
+            )
+            assert registered.status_code == 201
+            bob.headers["Authorization"] = f"Bearer {registered.json()['access_token']}"
             hidden = await bob.get(f"/api/threads/{thread.json()['id']}/messages")
             assert hidden.status_code == 404
     finally:
@@ -356,12 +363,12 @@ async def test_password_sessions_isolate_run_status_events_stream_and_cancel(
             AsyncClient(transport=transport, base_url="http://test") as alice,
             AsyncClient(transport=transport, base_url="http://test") as bob,
         ):
-            assert (
-                await alice.post(
-                    "/api/auth/register",
-                    json={"username": "alice-run", "password": "alice-run-password"},
-                )
-            ).status_code == 201
+            registered = await alice.post(
+                "/api/auth/register",
+                json={"username": "alice-run", "password": "alice-run-password"},
+            )
+            assert registered.status_code == 201
+            alice.headers["Authorization"] = f"Bearer {registered.json()['access_token']}"
             created = await alice.post(
                 "/api/command-runs",
                 json={"message": "安排明天八点的会议"},
@@ -372,12 +379,12 @@ async def test_password_sessions_isolate_run_status_events_stream_and_cancel(
             assert (await alice.get(f"/api/runs/{run_id}")).status_code == 200
             assert (await alice.get(f"/api/runs/{run_id}/events")).status_code == 200
 
-            assert (
-                await bob.post(
-                    "/api/auth/register",
-                    json={"username": "bob-run", "password": "bob-run-password-12"},
-                )
-            ).status_code == 201
+            registered = await bob.post(
+                "/api/auth/register",
+                json={"username": "bob-run", "password": "bob-run-password-12"},
+            )
+            assert registered.status_code == 201
+            bob.headers["Authorization"] = f"Bearer {registered.json()['access_token']}"
             assert (await bob.get(f"/api/runs/{run_id}")).status_code == 404
             assert (await bob.get(f"/api/runs/{run_id}/events")).status_code == 404
             assert (await bob.get(f"/api/runs/{run_id}/events/stream")).status_code == 404

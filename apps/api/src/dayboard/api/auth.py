@@ -4,12 +4,10 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import secrets
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
@@ -17,19 +15,15 @@ import structlog
 from dayboard.config import Settings, get_settings
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
-from dayboard.domain.identity import UserContext
-from dayboard.db.models import (
-    UserCredentialRow,
-    UserProfileRow,
-    UserRow,
-    UserSessionRow,
-)
+from dayboard.db.auth_repository import AuthRepository
 from dayboard.db.session import get_session
+from dayboard.domain.identity import AccountIdentity, UserContext
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 logger = structlog.get_logger(__name__)
 password_hash = PasswordHash.recommended()
 _dummy_password_hash = password_hash.hash("dayboard-invalid-password-placeholder")
+SESSION_TOKEN_PREFIX = "dbs_"
 
 
 class RegisterRequest(BaseModel):
@@ -54,52 +48,16 @@ class AccountResponse(BaseModel):
     locale: str
 
 
+class AuthSessionResponse(AccountResponse):
+    access_token: str
+
+
 def _normalized(value: str) -> str:
     return value.strip().lower()
 
 
 def _token_digest(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
-
-
-async def _account_for_session(
-    session: AsyncSession, token: str
-) -> tuple[UserSessionRow, UserRow, UserProfileRow] | None:
-    now = datetime.now(timezone.utc)
-    statement = (
-        select(UserSessionRow, UserRow, UserProfileRow)
-        .join(UserRow, UserRow.id == UserSessionRow.user_id)
-        .join(UserProfileRow, UserProfileRow.user_id == UserRow.id)
-        .where(
-            UserSessionRow.token_hash == _token_digest(token),
-            UserSessionRow.revoked_at.is_(None),
-            UserSessionRow.expires_at > now,
-            UserRow.is_active.is_(True),
-            UserRow.deleted_at.is_(None),
-        )
-        .limit(1)
-    )
-    result = (await session.execute(statement)).one_or_none()
-    return result._tuple() if result is not None else None
-
-
-async def _account_for_eval_identity(
-    session: AsyncSession,
-    *,
-    user_id: UUID,
-) -> tuple[UserRow, UserProfileRow] | None:
-    statement = (
-        select(UserRow, UserProfileRow)
-        .join(UserProfileRow, UserProfileRow.user_id == UserRow.id)
-        .where(
-            UserRow.id == user_id,
-            UserRow.is_active.is_(True),
-            UserRow.deleted_at.is_(None),
-        )
-        .limit(1)
-    )
-    result = (await session.execute(statement)).one_or_none()
-    return result._tuple() if result is not None else None
 
 
 def _bearer_token(request: Request) -> str | None:
@@ -117,11 +75,10 @@ def _bearer_token(request: Request) -> str | None:
 
 
 async def _eval_account_for_request(
-    request: Request,
-    session: AsyncSession,
+    token: str | None,
+    repository: AuthRepository,
     settings: Settings,
-) -> tuple[UserRow, UserProfileRow] | None:
-    token = _bearer_token(request)
+) -> AccountIdentity | None:
     if token is None:
         return None
     configured_digest = (
@@ -134,15 +91,14 @@ async def _eval_account_for_request(
         or settings.eval_user_id is None
         or not secrets.compare_digest(_token_digest(token), configured_digest)
     ):
+        if token.startswith(SESSION_TOKEN_PREFIX):
+            return None
         raise ApiProblem(
             status_code=status.HTTP_401_UNAUTHORIZED,
             code="INVALID_EVAL_TOKEN",
             message="Invalid Eval token",
         )
-    account = await _account_for_eval_identity(
-        session,
-        user_id=settings.eval_user_id,
-    )
+    account = await repository.find_active_account(settings.eval_user_id)
     if account is None:
         raise ApiProblem(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -152,87 +108,20 @@ async def _eval_account_for_request(
     return account
 
 
-async def _login_credential_snapshot(
-    session: AsyncSession,
-    identifier: str,
-) -> tuple[UUID, str] | None:
-    candidate = (
-        await session.execute(
-            select(UserRow.id, UserCredentialRow.password_hash)
-            .join(UserCredentialRow, UserCredentialRow.user_id == UserRow.id)
-            .where(
-                or_(UserRow.username == identifier, UserRow.email == identifier),
-                UserRow.is_active.is_(True),
-                UserRow.deleted_at.is_(None),
-                UserCredentialRow.deleted_at.is_(None),
-            )
-            .limit(1)
-        )
-    ).one_or_none()
-    if candidate is None:
-        return None
-    return candidate.id, candidate.password_hash
-
-
-async def _account_for_login(
-    session: AsyncSession,
-    user_id: UUID,
-    expected_password_hash: str,
-) -> tuple[UserRow, UserCredentialRow, UserProfileRow] | None:
-    locked_user_id = await session.scalar(
-        select(UserRow.id)
-        .where(
-            UserRow.id == user_id,
-            UserRow.is_active.is_(True),
-            UserRow.deleted_at.is_(None),
-        )
-        .with_for_update()
-    )
-    if locked_user_id is None:
-        return None
-
-    statement = (
-        select(UserRow, UserCredentialRow, UserProfileRow)
-        .join(UserCredentialRow, UserCredentialRow.user_id == UserRow.id)
-        .join(UserProfileRow, UserProfileRow.user_id == UserRow.id)
-        .where(
-            UserRow.id == locked_user_id,
-            UserCredentialRow.deleted_at.is_(None),
-            UserCredentialRow.password_hash == expected_password_hash,
-        )
-        .limit(1)
-        .with_for_update(of=UserCredentialRow)
-    )
-    account = (await session.execute(statement)).one_or_none()
-    return account._tuple() if account is not None else None
-
-
-def _response(
-    user: UserRow,
-    profile: UserProfileRow,
-    *,
-    timezone: str,
-) -> AccountResponse:
+def _account_response(account: AccountIdentity) -> AccountResponse:
     return AccountResponse(
-        user_id=str(user.id),
-        username=user.username,
-        email=user.email,
-        display_name=user.display_name,
-        timezone=timezone,
-        locale=profile.locale,
+        user_id=str(account.user_id),
+        username=account.username,
+        email=account.email,
+        display_name=account.display_name,
+        timezone=account.timezone,
+        locale=account.locale,
     )
 
 
-def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
-    response.set_cookie(
-        settings.auth_session_cookie_name,
-        token,
-        max_age=settings.auth_session_ttl_seconds,
-        httponly=True,
-        secure=settings.auth_cookie_secure,
-        samesite="lax",
-        path="/",
-    )
+def _session_response(response: Response, account: AccountIdentity, token: str) -> AuthSessionResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return AuthSessionResponse(**_account_response(account).model_dump(), access_token=token)
 
 
 async def get_user_context(
@@ -247,37 +136,36 @@ async def get_user_context(
             locale=settings.default_locale,
         )
     else:
-        eval_account = await _eval_account_for_request(request, session, settings)
-        if eval_account is not None:
-            user, profile = eval_account
+        repository = AuthRepository(session)
+        token = _bearer_token(request)
+        account = await _eval_account_for_request(token, repository, settings)
+        if account is not None:
+            await session.rollback()
             authentication_kind = "eval_token"
         else:
-            token = request.cookies.get(settings.auth_session_cookie_name)
-            account = await _account_for_session(session, token) if token else None
+            if token:
+                account = await repository.find_session_account(
+                    _token_digest(token), now=datetime.now(timezone.utc), record_activity=True
+                )
             if account is None:
                 raise ApiProblem(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     code="AUTHENTICATION_REQUIRED",
                     message="Authentication required",
                 )
-            user_session, user, profile = account
-            user_session.last_seen_at = datetime.now(timezone.utc)
             await session.commit()
-            authentication_kind = "session_cookie"
+            authentication_kind = "session_token"
         context = UserContext(
-            user_id=user.id,
-            timezone=profile.timezone,
-            locale=profile.locale,
+            user_id=account.user_id,
+            timezone=account.timezone,
+            locale=account.locale,
         )
-        if eval_account is not None:
-            # The identity snapshot is complete. Release the read transaction.
-            await session.rollback()
         request.state.authentication_kind = authentication_kind
     structlog.contextvars.bind_contextvars(user_id=str(context.user_id))
     return context
 
 
-@router.post("/register", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit(lambda: get_settings().rate_limit_registration)
 async def register(
     request: Request,
@@ -285,29 +173,28 @@ async def register(
     response: Response,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-) -> AccountResponse:
+) -> AuthSessionResponse:
     del request
     username = _normalized(body.username)
     email = _normalized(str(body.email)) if body.email else None
     hashed_password = await asyncio.to_thread(password_hash.hash, body.password)
-    user = UserRow(username=username, email=email, display_name=body.display_name)
-    session.add(user)
-    await session.flush()
-    profile = UserProfileRow(
-        user_id=user.id,
-        timezone=settings.default_timezone,
-        locale=body.locale,
-    )
-    credential = UserCredentialRow(user_id=user.id, password_hash=hashed_password)
-    raw_token = secrets.token_urlsafe(32)
-    user_session = UserSessionRow(
-        user_id=user.id,
-        token_hash=_token_digest(raw_token),
-        expires_at=datetime.now(timezone.utc)
-        + timedelta(seconds=settings.auth_session_ttl_seconds),
-    )
-    session.add_all([profile, credential, user_session])
+    repository = AuthRepository(session)
+    raw_token = SESSION_TOKEN_PREFIX + secrets.token_urlsafe(32)
     try:
+        account = await repository.create_account(
+            username=username,
+            email=email,
+            display_name=body.display_name,
+            timezone=settings.default_timezone,
+            locale=body.locale,
+            password_hash=hashed_password,
+        )
+        repository.create_session(
+            account.user_id,
+            token_hash=_token_digest(raw_token),
+            expires_at=datetime.now(timezone.utc)
+            + timedelta(seconds=settings.auth_session_ttl_seconds),
+        )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -317,12 +204,11 @@ async def register(
             code="IDENTIFIER_ALREADY_REGISTERED",
             message="Username or email is already registered",
         ) from exc
-    _set_session_cookie(response, raw_token, settings)
-    logger.info("dayboard.auth.registered", user_id=str(user.id))
-    return _response(user, profile, timezone=profile.timezone)
+    logger.info("dayboard.auth.registered", user_id=str(account.user_id))
+    return _session_response(response, account, raw_token)
 
 
-@router.post("/login", response_model=AccountResponse)
+@router.post("/login")
 @limiter.limit(lambda: get_settings().rate_limit_login)
 async def login(
     request: Request,
@@ -330,10 +216,11 @@ async def login(
     response: Response,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-) -> AccountResponse:
+) -> AuthSessionResponse:
     del request
     identifier = _normalized(body.identifier)
-    candidate = await _login_credential_snapshot(session, identifier)
+    repository = AuthRepository(session)
+    candidate = await repository.find_login_credentials(identifier)
     candidate_hash = candidate[1] if candidate else _dummy_password_hash
     await session.rollback()
     valid = await asyncio.to_thread(password_hash.verify, body.password, candidate_hash)
@@ -344,7 +231,7 @@ async def login(
             code="INVALID_CREDENTIALS",
             message="Invalid credentials",
         )
-    account = await _account_for_login(session, candidate[0], candidate_hash)
+    account = await repository.lock_login_account(candidate[0], candidate_hash)
     if account is None:
         await session.rollback()
         logger.info("dayboard.auth.login_rejected", reason="credential_changed")
@@ -353,38 +240,29 @@ async def login(
             code="INVALID_CREDENTIALS",
             message="Invalid credentials",
         )
-    user, _, profile = account
-    raw_token = secrets.token_urlsafe(32)
-    session.add(
-        UserSessionRow(
-            user_id=user.id,
-            token_hash=_token_digest(raw_token),
-            expires_at=datetime.now(timezone.utc)
-            + timedelta(seconds=settings.auth_session_ttl_seconds),
-        )
+    raw_token = SESSION_TOKEN_PREFIX + secrets.token_urlsafe(32)
+    repository.create_session(
+        account.user_id,
+        token_hash=_token_digest(raw_token),
+        expires_at=datetime.now(timezone.utc)
+        + timedelta(seconds=settings.auth_session_ttl_seconds),
     )
     await session.commit()
-    _set_session_cookie(response, raw_token, settings)
-    logger.info("dayboard.auth.login_succeeded", user_id=str(user.id))
-    return _response(user, profile, timezone=profile.timezone)
+    logger.info("dayboard.auth.login_succeeded", user_id=str(account.user_id))
+    return _session_response(response, account, raw_token)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     request: Request,
-    response: Response,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
 ) -> None:
-    token = request.cookies.get(settings.auth_session_cookie_name)
-    if token:
-        row = await session.scalar(
-            select(UserSessionRow).where(UserSessionRow.token_hash == _token_digest(token))
+    token = _bearer_token(request)
+    if token and token.startswith(SESSION_TOKEN_PREFIX):
+        await AuthRepository(session).revoke_session(
+            _token_digest(token), now=datetime.now(timezone.utc)
         )
-        if row is not None and row.revoked_at is None:
-            row.revoked_at = datetime.now(timezone.utc)
-            await session.commit()
-    response.delete_cookie(settings.auth_session_cookie_name, path="/")
+        await session.commit()
     logger.info("dayboard.auth.logout_completed")
 
 
@@ -394,17 +272,18 @@ async def me(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> AccountResponse:
-    eval_account = await _eval_account_for_request(request, session, settings)
-    if eval_account is not None:
-        user, profile = eval_account
-        return _response(user, profile, timezone=profile.timezone)
-    token = request.cookies.get(settings.auth_session_cookie_name)
-    account = await _account_for_session(session, token) if token else None
+    repository = AuthRepository(session)
+    token = _bearer_token(request)
+    account = await _eval_account_for_request(token, repository, settings)
+    if account is None:
+        if token:
+            account = await repository.find_session_account(
+                _token_digest(token), now=datetime.now(timezone.utc)
+            )
     if account is None:
         raise ApiProblem(
             status_code=401,
             code="AUTHENTICATION_REQUIRED",
             message="Authentication required",
         )
-    _, user, profile = account
-    return _response(user, profile, timezone=profile.timezone)
+    return _account_response(account)

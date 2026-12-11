@@ -1,4 +1,6 @@
+import { clearSession } from "@/lib/api/client";
 import { apiClient, requireApiData } from "@/lib/api/typedClient";
+import { setSessionToken } from "@/lib/api/sessionToken";
 import type {
   Account,
   AuthCapabilities,
@@ -22,13 +24,17 @@ export async function getAuthCapabilities(): Promise<AuthCapabilities> {
 
 export async function registerAccount(body: Registration): Promise<Account> {
   const { data } = await apiClient.POST("/api/auth/register", { body });
-  return requireApiData(data);
+  const { access_token, ...account } = requireApiData(data);
+  setSessionToken(access_token);
+  return account;
 }
 
 export async function loginAccount(identifier: string, password: string): Promise<Account> {
   const body = { identifier, password } satisfies Login;
   const { data } = await apiClient.POST("/api/auth/login", { body });
-  return requireApiData(data);
+  const { access_token, ...account } = requireApiData(data);
+  setSessionToken(access_token);
+  return account;
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
@@ -41,8 +47,10 @@ export async function confirmPasswordReset(token: string, password: string): Pro
   await apiClient.POST("/api/auth/password-reset/confirm", {
     body: { token, password } satisfies PasswordResetConfirm,
   });
+  clearSession();
 }
 
 export async function logoutAccount(): Promise<void> {
   await apiClient.POST("/api/auth/logout");
+  clearSession();
 }

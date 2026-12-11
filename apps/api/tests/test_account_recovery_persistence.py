@@ -8,9 +8,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dayboard.api.auth import _account_for_login, _login_credential_snapshot
 from dayboard.app.account_recovery import AccountRecoveryService, token_digest
 from dayboard.db.account_recovery_repository import AccountRecoveryRepository
+from dayboard.db.auth_repository import AuthRepository
 from dayboard.db.models import (
     PasswordResetTokenRow,
     UserCredentialRow,
@@ -165,7 +165,7 @@ async def test_login_lookup_rejects_soft_deleted_credentials(
     await db_session.commit()
 
     async with SessionLocal() as login_session:
-        assert await _login_credential_snapshot(login_session, user.email or "") is None
+        assert await AuthRepository(login_session).find_login_credentials(user.email or "") is None
 
 
 async def test_password_reset_invalidates_an_unlocked_login_snapshot(
@@ -175,7 +175,8 @@ async def test_password_reset_invalidates_an_unlocked_login_snapshot(
     raw_token = await _issue_reset(db_session, user)
 
     async with SessionLocal() as login_session:
-        snapshot = await _login_credential_snapshot(login_session, user.email or "")
+        repository = AuthRepository(login_session)
+        snapshot = await repository.find_login_credentials(user.email or "")
         assert snapshot == (user.id, "test-hash:old-password")
         await login_session.rollback()
 
@@ -188,7 +189,7 @@ async def test_password_reset_invalidates_an_unlocked_login_snapshot(
                 return await service.reset_password(raw_token, "new-password")
 
         assert await asyncio.wait_for(reset_password(), timeout=1) is True
-        assert await _account_for_login(login_session, snapshot[0], snapshot[1]) is None
+        assert await repository.lock_login_account(*snapshot) is None
         await login_session.rollback()
 
     credential = await db_session.get(UserCredentialRow, user.id)

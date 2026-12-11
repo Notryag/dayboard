@@ -42,7 +42,6 @@ chmod 600 .env
 ```dotenv
 DAYBOARD_ENV=production
 DAYBOARD_AUTH_MODE=password
-DAYBOARD_AUTH_COOKIE_SECURE=true
 DAYBOARD_DEFAULT_TIMEZONE=Asia/Shanghai
 
 POSTGRES_DB=dayboard
@@ -256,7 +255,7 @@ NEXT_PUBLIC_DAYBOARD_API_BASE_URL=
 NEXT_PUBLIC_DAYBOARD_BASE_PATH=
 ```
 
-Web 和 API 保持同站点，才能稳定使用 `HttpOnly`、`SameSite=Lax` 的登录会话 Cookie。
+Web 和 API 使用 HTTPS。跨源部署时，API 的 CORS 配置须允许 Web 源和 `Authorization` 请求头。
 
 ## 数据安全
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -146,9 +146,7 @@ async def request_password_reset(
 async def confirm_password_reset(
     request: Request,
     body: PasswordResetConfirmRequest,
-    response: Response,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
 ) -> None:
     del request
     async with session.begin():
@@ -159,5 +157,4 @@ async def confirm_password_reset(
                 code="PASSWORD_RESET_TOKEN_INVALID",
                 message="Password reset link is invalid or expired",
             )
-    response.delete_cookie(settings.auth_session_cookie_name, path="/")
     logger.info("dayboard.auth.password_reset_completed")

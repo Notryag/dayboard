@@ -744,6 +744,23 @@ export interface components {
             /** Password Reset Available */
             password_reset_available: boolean;
         };
+        /** AuthSessionResponse */
+        AuthSessionResponse: {
+            /** User Id */
+            user_id: string;
+            /** Username */
+            username: string;
+            /** Email */
+            email: string | null;
+            /** Display Name */
+            display_name: string | null;
+            /** Timezone */
+            timezone: string;
+            /** Locale */
+            locale: string;
+            /** Access Token */
+            access_token: string;
+        };
         /** Body_create_voice_transcription_api_voice_transcriptions_post */
         Body_create_voice_transcription_api_voice_transcriptions_post: {
             /** Audio */
@@ -1478,7 +1495,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountResponse"];
+                    "application/json": components["schemas"]["AuthSessionResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1511,7 +1528,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountResponse"];
+                    "application/json": components["schemas"]["AuthSessionResponse"];
                 };
             };
             /** @description Validation Error */

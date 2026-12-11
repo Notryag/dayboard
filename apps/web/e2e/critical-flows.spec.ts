@@ -46,6 +46,8 @@ test("register, login, and create a conversation thread", async ({ page }) => {
   expect(state.requests.some((request) => request.path === "/api/auth/register")).toBeTruthy();
   expect(state.requests.some((request) => request.path === "/api/auth/login")).toBeTruthy();
   expect(state.requests.filter((request) => request.path === "/api/conversation")).toHaveLength(2);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "对话", exact: true })).toBeVisible();
 });
 
 test("switching between login and registration clears password fields", async ({ page }) => {

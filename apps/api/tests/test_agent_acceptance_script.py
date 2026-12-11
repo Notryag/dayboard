@@ -32,6 +32,7 @@ class FakeResponse:
 class FakeAcceptanceClient:
     def __init__(self, *args: object, **kwargs: object) -> None:
         self.calls: list[tuple[str, str, object]] = []
+        self.headers: dict[str, str] = {}
 
     async def __aenter__(self) -> FakeAcceptanceClient:
         return self
@@ -43,7 +44,7 @@ class FakeAcceptanceClient:
         self.calls.append(("POST", path, json))
         if path == "/api/auth/login":
             assert json == {"identifier": "acceptance-user", "password": "secret-value"}
-            return FakeResponse({"username": "acceptance-user"})
+            return FakeResponse({"username": "acceptance-user", "access_token": "test-session"})
         if path == "/api/threads":
             return FakeResponse({"id": "thread12345678"})
         if path.endswith("/command-runs"):
@@ -99,4 +100,5 @@ async def test_authenticated_acceptance_logs_in_before_running_scenario(
 
     assert result == 0
     assert clients[0].calls[0][1] == "/api/auth/login"
+    assert clients[0].headers["Authorization"] == "Bearer test-session"
     assert "secret-value" not in capsys.readouterr().out

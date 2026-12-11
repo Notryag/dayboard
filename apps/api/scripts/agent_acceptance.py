@@ -272,6 +272,7 @@ async def _main(args: argparse.Namespace) -> int:
             if login_response.status_code == 401:
                 raise SystemExit("Dayboard rejected the acceptance account credentials")
             login_response.raise_for_status()
+            client.headers["Authorization"] = f"Bearer {login_response.json()['access_token']}"
         results = [
             await _run_scenario(client, scenario, timeout=args.timeout)
             for scenario in selected

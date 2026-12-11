@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { EventSource } from "eventsource";
 import { getMessage, useI18n } from "@/i18n";
+import { apiErrorFromResponse } from "@/lib/api/client";
+import { sessionAuthorization } from "@/lib/api/sessionToken";
 import { getRun, getThreadMessages } from "./api";
 import { initialMessages } from "./conversationMessages";
 import { isTerminalRunEvent, parseRunEvent, runEventNames, type RunEvent } from "./runEvents";
@@ -21,6 +24,7 @@ export function useRunStream(apiUrl: string) {
   useEffect(() => () => activeStreamRef.current?.close(), []);
 
   const followRun = useCallback((runId: string, threadId: string): Promise<string> => {
+    const authorization = sessionAuthorization();
     return new Promise((resolve, reject) => {
       let retries = 0;
       let settled = false;
@@ -36,9 +40,10 @@ export function useRunStream(apiUrl: string) {
       }
 
       function fail(stream: EventSource, error: unknown) {
+        if (settled) return;
+        settled = true;
         stream.close();
         activeStreamRef.current = null;
-        settled = true;
         reject(error);
       }
 
@@ -57,7 +62,15 @@ export function useRunStream(apiUrl: string) {
 
       function connect() {
         const stream = new EventSource(`${apiUrl}/api/runs/${runId}/events/stream`, {
-          withCredentials: true,
+          async fetch(input, init) {
+            const headers = new Headers(init?.headers);
+            if (authorization) headers.set("Authorization", authorization);
+            const response = await fetch(input, { ...init, headers, credentials: "omit" });
+            if (response.status === 401 && !settled) {
+              fail(stream, await apiErrorFromResponse(response, authorization));
+            }
+            return response;
+          },
         });
         activeStreamRef.current = stream;
         stream.onopen = () => { retries = 0; };

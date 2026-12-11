@@ -11,7 +11,6 @@ from sqlalchemy.engine import make_url
 
 os.environ["DAYBOARD_RATE_LIMIT_ENABLED"] = "false"
 os.environ["DAYBOARD_ENV"] = "local"
-os.environ["DAYBOARD_AUTH_COOKIE_SECURE"] = "false"
 test_database_url = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+asyncpg://dayboard:dayboard@127.0.0.1:5432/dayboard_test",

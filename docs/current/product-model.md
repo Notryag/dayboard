@@ -83,7 +83,7 @@ Device-local storage 永远不决定 conversation ownership，因此其他设备
 
 ## 身份与所有权
 
-用户可以通过 password authentication 注册。Server-side sessions 使用安全的 `HttpOnly` cookies。Profile records 解析可信的 user、timezone 和 locale context。
+用户可以通过 password authentication 注册。Web 使用 Bearer token 访问服务器会话。Profile records 解析可信的 user、timezone 和 locale context。
 
 每个 conversation、Run、schedule object、transcript、reminder 和 provider usage record 都按 user scope 限定。Browser headers、user text、queued job payloads 和 model arguments 都不能覆盖该 scope。
 

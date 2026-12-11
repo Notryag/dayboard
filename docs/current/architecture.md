@@ -133,7 +133,7 @@ dayboard.workers       arq Run and reminder jobs
 dayboard.integrations  ASR and external provider adapters
 ```
 
-可信 `UserContext` 从已认证的 server session，或从由 token digest 和 user ID 配置的专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
+可信 `UserContext` 从普通 Bearer 会话或专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
 
 Dayboard 的组合根为会话、Run 和幂等服务注入各自使用的 store。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 提交同一事务中的写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`dayboard.composition.commands` 组装命令服务，`dayboard.composition.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
 
@@ -143,7 +143,7 @@ Reminder inbox 和 delivery processing 通过 delivery 和 source-projection por
 
 语音路由通过 `get_session` 获取请求会话，并直接构造所需的 repository 和转写服务。服务先写入 `processing`，调用 ASR 后再写入 `completed` 或 `failed`。Repository 在该会话上为每步操作开启短事务，等待 ASR 期间释放数据库连接。终态更新只锁定属于当前用户且仍处于 `processing` 的记录。Repository 返回领域对象，ORM 行和 provider request metadata 留在 `dayboard.db`。
 
-Account Recovery 的 service 直接依赖 `AccountRecoveryStore`，负责 CSPRNG token generation、SHA-256 token digests、password-hasher orchestration 和 expiry policy。API 通过 `get_session` 获取请求会话，用 `session.begin()` 提交 token issue 或 successful consumption，再安排 email delivery 或删除 browser cookie。Repository operations 首先锁定 `UserRow`，再重新验证并锁定 reset tokens 和 credentials。Login 首先只读取 credential snapshot，结束该 read transaction，然后在 worker thread 中验证 password，期间不持有 database lock。随后，一个短 write transaction 获取同一个 User-row gate，重新验证 password hash 和 active account state，并创建 Session。因此，并发 reset 要么使 snapshot 失效，要么撤销 reset 之前提交的 Session。Password update、所有 unused-token consumption 和所有 active-Session revocation 要么一起 commit，要么一起 rollback。Raw reset tokens 只存在于 outbound reset URL 中，从不存储。
+Account Recovery 的 service 直接依赖 `AccountRecoveryStore`，负责 CSPRNG token generation、SHA-256 token digests、password-hasher orchestration 和 expiry policy。API 通过 `get_session` 获取请求会话，用 `session.begin()` 提交 token issue 或 successful consumption，再安排 email delivery 或返回重置结果。密码重置成功后，前端清除本地会话 token。Repository operations 首先锁定 `UserRow`，再重新验证并锁定 reset tokens 和 credentials。Login 首先只读取 credential snapshot，结束该 read transaction，然后在 worker thread 中验证 password，期间不持有 database lock。随后，一个短 write transaction 获取同一个 User-row gate，重新验证 password hash 和 active account state，并创建 Session。因此，并发 reset 要么使 snapshot 失效，要么撤销 reset 之前提交的 Session。Password update、所有 unused-token consumption 和所有 active-Session revocation 要么一起 commit，要么一起 rollback。Raw reset tokens 只存在于 outbound reset URL 中，从不存储。
 
 Provider Usage 在 Run 到达其权威终态后，通过一个狭窄的 settlement port。SQLAlchemy settlement adapter 打开自己的短 Session，将 SQL 委托给 repository，并在没有 feature-specific Unit-of-Work 或 application service 的情况下 commit 或 rollback。Typed aggregates 和 storage-neutral settlement results 跨越该 port；SQLAlchemy rows 保留在 `dayboard.db` 中。PostgreSQL 通过对可信 Run 执行 user-scoped 的 `INSERT ... SELECT` 来插入，因此错误的 user 无法创建记录或占用唯一的 `(user_id, run_id)` key。并发 settlement 具有幂等性且不可变：恰好一个 transaction 创建 aggregate，且只有该 winner 可以协调之前的 Redis budget reservation。Usage persistence 或 budget-reconciliation failures 会被记录，但不会改变 completed 或 failed Run outcome。
 
@@ -201,7 +201,7 @@ lib/api/typedClient.ts              openapi-fetch client and shared error middle
 
 具名 SSE events 在进入一个 reducer 前会经过校验并转换为有区分的 `RunEvent` union。EventSource transport callbacks 不会检查任意 payload fields，也不会独立组装 message、progress 和 schedule state。持久化的 schedule data 仍由 TanStack Query 在 server 端提供；reducer 只保存 conversation presentation state 和 schedule invalidation revision。实时 schedule parts 和刷新历史共享生成的 `ScheduleResultPart` contract；持久化 messages 暴露 typed versioned presentation，而不是手写的 metadata mapping。
 
-API transport types 使用 `npm run api:types` 生成。手写代码从 `lib/api/types.ts` 使用 aliases，所有普通 Web REST endpoints（包括 Auth、Voice、Conversation 和 Run recovery calls）都使用 `openapi-fetch`。EventSource framing 和具名 Run-event payload validation 仍是独立的 SSE protocol boundary，而不是强行通过 REST client。API CI job 直接从当前 FastAPI application 导出 OpenAPI；Web CI job 针对该 artifact 运行 `npm run api:types:check`，因此 schema drift 会在 build 或 deployment 前失败。生成文件不会编辑，并免于 600-line ESLint limit。所有手写的 TypeScript 和 TSX files 都限制在 600 行以内。
+API transport types 使用 `npm run api:types` 生成。手写代码从 `lib/api/types.ts` 使用 aliases，所有普通 Web REST endpoints（包括 Auth、Voice、Conversation 和 Run recovery calls）都使用 `openapi-fetch`。聊天使用基于 `fetch` 的 SSE 客户端，发送 Bearer token 并通过具名 Run-event 校验解析流。API CI job 直接从当前 FastAPI application 导出 OpenAPI；Web CI job 针对该 artifact 运行 `npm run api:types:check`，因此 schema drift 会在 build 或 deployment 前失败。生成文件不会编辑，并免于 600-line ESLint limit。所有手写的 TypeScript 和 TSX files 都限制在 600 行以内。
 
 Dayboard theme colors 来源于 `--dayboard-color-*` variables，并映射到 shadcn theme tokens。因此 Feature CSS Modules 和 shared components 使用同一个 light/dark theme source。
 

@@ -83,11 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         queryClient.clear();
         setAccount(nextAccount);
       },
-      async logout() {
-        await logoutAccount();
-        queryClient.clear();
-        setAccount(null);
-      },
+      logout: logoutAccount,
     }),
     [account, isLoading, passwordResetAvailable, queryClient, recoveryError],
   );
