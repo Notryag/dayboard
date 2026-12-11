@@ -2,15 +2,35 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from dayboard.domain.identity import UserContext
 
 from dayboard.app.scheduling_ports import CalendarEntryStore, ReminderScheduleStore, TaskItemStore
+from dayboard.app.schedule_queries import (
+    CalendarEntryView,
+    SchedulePage,
+    TaskItemView,
+    list_calendar_entries,
+    list_task_items,
+)
 from dayboard.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind
 from dayboard.domain.reminders import CALENDAR_REMINDER_DELIVERY_GRACE, ReminderSourceType
 from dayboard.domain.tasks import TaskItem, TaskItemCreate, TaskItemUpdate, TaskStatus
+
+
+class CalendarEntryNotFoundError(LookupError):
+    pass
+
+
+class TaskItemNotFoundError(LookupError):
+    pass
+
+
+class ScheduleItemConflictError(RuntimeError):
+    pass
 
 
 class SchedulingService:
@@ -24,6 +44,54 @@ class SchedulingService:
         self.calendar_entries = calendar_entries
         self.task_items = task_items
         self.reminders = reminders
+
+    async def list_calendar_entries(
+        self,
+        context: UserContext,
+        *,
+        status: Literal["current", "scheduled", "completed", "cancelled", "all"],
+        period: Literal["today", "tomorrow"] | None,
+        selected_date: date | None,
+        start_time: datetime | None,
+        end_time: datetime | None,
+        cursor: str | None,
+        limit: int,
+    ) -> SchedulePage[CalendarEntryView]:
+        return await list_calendar_entries(
+            self.calendar_entries,
+            context,
+            status=status,
+            period=period,
+            selected_date=selected_date,
+            start_time=start_time,
+            end_time=end_time,
+            cursor=cursor,
+            limit=limit,
+        )
+
+    async def list_task_items(
+        self,
+        context: UserContext,
+        *,
+        status: TaskStatus | None,
+        due_kind: Literal["all", "dated", "undated"],
+        selected_date: date | None,
+        due_from: datetime | None,
+        due_to: datetime | None,
+        cursor: str | None,
+        limit: int,
+    ) -> SchedulePage[TaskItemView]:
+        return await list_task_items(
+            self.task_items,
+            context,
+            status=status,
+            due_kind=due_kind,
+            selected_date=selected_date,
+            due_from=due_from,
+            due_to=due_to,
+            cursor=cursor,
+            limit=limit,
+        )
 
     async def _sync_calendar_reminder(
         self,
@@ -232,14 +300,16 @@ class SchedulingService:
         *,
         entry_id: UUID,
         expected_row_version: int,
-    ) -> CalendarEntry | None:
+    ) -> CalendarEntry:
+        await self._require_calendar_entry(context, entry_id)
         entry = await self.calendar_entries.cancel_from_ui(
             context,
             entry_id=entry_id,
             expected_row_version=expected_row_version,
         )
-        if entry is not None:
-            await self._sync_calendar_reminder(context, entry)
+        if entry is None:
+            raise ScheduleItemConflictError("Calendar entry changed before this operation")
+        await self._sync_calendar_reminder(context, entry)
         return entry
 
     async def complete_calendar_entry_from_ui(
@@ -248,14 +318,18 @@ class SchedulingService:
         *,
         entry_id: UUID,
         expected_row_version: int,
-    ) -> CalendarEntry | None:
+    ) -> CalendarEntry:
+        current = await self._require_calendar_entry(context, entry_id)
+        if current.completed_at is not None:
+            return current
         entry = await self.calendar_entries.complete_from_ui(
             context,
             entry_id=entry_id,
             expected_row_version=expected_row_version,
         )
-        if entry is not None:
-            await self._sync_calendar_reminder(context, entry)
+        if entry is None:
+            raise ScheduleItemConflictError("Calendar entry changed before this operation")
+        await self._sync_calendar_reminder(context, entry)
         return entry
 
     async def reopen_calendar_entry_from_ui(
@@ -264,14 +338,18 @@ class SchedulingService:
         *,
         entry_id: UUID,
         expected_row_version: int,
-    ) -> CalendarEntry | None:
+    ) -> CalendarEntry:
+        current = await self._require_calendar_entry(context, entry_id)
+        if current.completed_at is None:
+            return current
         entry = await self.calendar_entries.reopen_from_ui(
             context,
             entry_id=entry_id,
             expected_row_version=expected_row_version,
         )
-        if entry is not None:
-            await self._sync_calendar_reminder(context, entry)
+        if entry is None:
+            raise ScheduleItemConflictError("Calendar entry changed before this operation")
+        await self._sync_calendar_reminder(context, entry)
         return entry
 
     async def update_calendar_entry_from_ui(
@@ -285,7 +363,8 @@ class SchedulingService:
         start_time: datetime | None,
         end_time: datetime | None,
         expected_row_version: int,
-    ) -> CalendarEntry | None:
+    ) -> CalendarEntry:
+        await self._require_calendar_entry(context, entry_id)
         entry = await self.calendar_entries.update_from_ui(
             context,
             entry_id=entry_id,
@@ -296,8 +375,15 @@ class SchedulingService:
             end_time=end_time,
             expected_row_version=expected_row_version,
         )
-        if entry is not None:
-            await self._sync_calendar_reminder(context, entry)
+        if entry is None:
+            raise ScheduleItemConflictError("Calendar entry changed before this operation")
+        await self._sync_calendar_reminder(context, entry)
+        return entry
+
+    async def _require_calendar_entry(self, context: UserContext, entry_id: UUID) -> CalendarEntry:
+        entry = await self.get_calendar_entry(context, entry_id)
+        if entry is None:
+            raise CalendarEntryNotFoundError("Calendar entry not found")
         return entry
 
     async def list_calendar_conflicts(
@@ -385,15 +471,21 @@ class SchedulingService:
         task_id: UUID,
         status: TaskStatus,
         expected_row_version: int,
-    ) -> TaskItem | None:
+    ) -> TaskItem:
+        current = await self._require_task_item(context, task_id)
+        if current.status == status:
+            return current
+        if status == TaskStatus.open and current.status != TaskStatus.completed:
+            raise ScheduleItemConflictError("Only completed task items can be reopened")
         task = await self.task_items.set_status_from_ui(
             context,
             task_id=task_id,
             status=status,
             expected_row_version=expected_row_version,
         )
-        if task is not None:
-            await self._sync_task_reminder(context, task)
+        if task is None:
+            raise ScheduleItemConflictError("Task item changed before this operation")
+        await self._sync_task_reminder(context, task)
         return task
 
     async def update_task_item_from_ui(
@@ -404,7 +496,8 @@ class SchedulingService:
         title: str,
         due_at: datetime | None,
         expected_row_version: int,
-    ) -> TaskItem | None:
+    ) -> TaskItem:
+        await self._require_task_item(context, task_id)
         task = await self.task_items.update_from_ui(
             context,
             task_id=task_id,
@@ -412,6 +505,13 @@ class SchedulingService:
             due_at=due_at,
             expected_row_version=expected_row_version,
         )
-        if task is not None:
-            await self._sync_task_reminder(context, task)
+        if task is None:
+            raise ScheduleItemConflictError("Task item changed before this operation")
+        await self._sync_task_reminder(context, task)
+        return task
+
+    async def _require_task_item(self, context: UserContext, task_id: UUID) -> TaskItem:
+        task = await self.get_task_item(context, task_id)
+        if task is None:
+            raise TaskItemNotFoundError("Task item not found")
         return task

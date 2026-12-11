@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
+import structlog
+
+from dayboard.app.conversation_presentations import (
+    build_dayboard_presentation,
+    dayboard_presentation_parts,
+)
 from dayboard.app.conversation_service import ConversationService
 from dayboard.app.run_service import AgentRunService
+from dayboard.domain.errors import RunNotFoundError
 from dayboard.domain.events import build_interaction_state_event_extension
 from dayboard.domain.execution import (
     RunExecutionFailure,
@@ -14,7 +22,7 @@ from dayboard.domain.execution import (
     RunExecutionOutcomeKind,
 )
 from dayboard.domain.identity import UserContext
-from dayboard.domain.runs import AgentRunStatus
+from dayboard.domain.runs import AgentRun, AgentRunStatus
 from dayboard.app.execution_ports import RunExecutionDriver
 from dayboard.app.run_unit_of_work import RunUnitOfWork
 
@@ -27,6 +35,7 @@ TERMINAL_RUN_STATUSES = frozenset(
         AgentRunStatus.needs_clarification,
     }
 )
+logger = structlog.get_logger(__name__)
 
 
 class RunExecutionCoordinator:
@@ -38,6 +47,69 @@ class RunExecutionCoordinator:
             events=unit_of_work.events,
             states=unit_of_work.states,
         )
+
+    async def get_active_thread_run(self, context: UserContext, thread_id: UUID) -> AgentRun | None:
+        await self.conversations.require_thread(context, thread_id)
+        return await self.runs.get_active_thread_run(context, thread_id)
+
+    async def read_stream_snapshot(
+        self,
+        context: UserContext,
+        run_id: UUID,
+    ) -> tuple[AgentRun | None, list[dict]]:
+        try:
+            run = await self.runs.get_run(context, run_id)
+            if run is None or run.status not in TERMINAL_RUN_STATUSES:
+                return run, []
+            assistant = await self.conversations.get_assistant_message_for_run(context, run_id)
+            return run, dayboard_presentation_parts(assistant.presentation if assistant else None)
+        finally:
+            # Release the read transaction before the caller waits on the stream.
+            await self.unit_of_work.rollback()
+
+    async def cancel(
+        self,
+        context: UserContext,
+        run_id: UUID,
+        *,
+        publish: Callable[[str, str, dict], Awaitable[None]],
+        abort_queued_job: Callable[[UUID], Awaitable[bool]],
+    ) -> AgentRun:
+        content = "请求已取消"
+        parts: list[dict] = []
+        try:
+            run = await self.runs.get_run_for_update(context, run_id)
+            if run is None:
+                raise RunNotFoundError("Run not found")
+            transitioned = await self.runs.mark_cancelled(context, run, event_content=content)
+            if transitioned:
+                assistant = await self.conversations.get_assistant_message_for_run(context, run.id)
+                parts = dayboard_presentation_parts(assistant.presentation if assistant else None)
+                await self.conversations.upsert_assistant_message(
+                    context,
+                    thread_id=run.thread_id,
+                    run_id=run.id,
+                    content=content,
+                    presentation=build_dayboard_presentation(parts),
+                )
+            await self.unit_of_work.commit()
+        except BaseException:
+            await self.unit_of_work.rollback()
+            raise
+        if transitioned:
+            try:
+                await publish(str(run.id), "run_cancelled", {"content": content, "parts": parts})
+            except Exception:
+                logger.warning(
+                    "dayboard.run_stream.cancel_publish_failed",
+                    run_id=str(run.id),
+                    exc_info=True,
+                )
+        try:
+            await abort_queued_job(run_id)
+        except Exception:
+            pass
+        return await self.runs.require_run(context, run_id)
 
     async def execute(
         self,

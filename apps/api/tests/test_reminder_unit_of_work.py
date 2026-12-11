@@ -15,7 +15,7 @@ from dayboard.composition.reminders import build_reminder_service
 from dayboard.composition.scheduling import build_scheduling_service
 from dayboard.db.models import CalendarEntryRow, ReminderDeliveryRow
 from dayboard.db.reminder_repositories import ReminderDeliveryRepository, ReminderSourceRepository
-from dayboard.db.repositories import CalendarEntryRepository
+from dayboard.db.scheduling_repositories import CalendarEntryRepository
 from dayboard.db.session import SessionLocal
 from dayboard.domain.calendar import (
     CalendarEntry,

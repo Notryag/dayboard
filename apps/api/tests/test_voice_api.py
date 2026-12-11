@@ -9,7 +9,7 @@ from dayboard.app.voice_ports import SpeechTranscriptionResult, TranscriptionErr
 from dayboard.api.voice import get_speech_provider
 from dayboard.config import Settings, get_settings
 from dayboard.db.models import VoiceTranscriptRow
-from dayboard.integrations.audio_probe import AudioMetadata, InvalidAudioError
+from dayboard.app.voice_ports import AudioMetadata, InvalidAudioError
 
 
 class FixedAudioProbe:

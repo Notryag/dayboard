@@ -10,7 +10,7 @@ from dayboard.domain.identity import UserContext
 from dayboard.app.scheduling import SchedulingService
 from dayboard.composition.scheduling import build_scheduling_service
 from dayboard.db.models import CalendarEntryRow
-from dayboard.db.repositories import CalendarEntryRepository, TaskItemRepository
+from dayboard.db.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
 from dayboard.db.session import SessionLocal
 from dayboard.domain.calendar import CalendarEntryCreate, Reminder
 

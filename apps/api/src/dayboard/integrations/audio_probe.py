@@ -1,30 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 import math
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from typing import Protocol
-
-
-class InvalidAudioError(ValueError):
-    """The uploaded bytes do not contain readable audio metadata."""
-
-
-class AudioProbeUnavailableError(RuntimeError):
-    """The server cannot currently inspect uploaded audio."""
-
-
-@dataclass(frozen=True, slots=True)
-class AudioMetadata:
-    duration_ms: int
-
-
-class AudioMetadataProbe(Protocol):
-    async def inspect(self, content: bytes, *, content_type: str) -> AudioMetadata: ...
+from dayboard.app.voice_ports import AudioMetadata, AudioProbeUnavailableError, InvalidAudioError
 
 
 class PyavAudioMetadataProbe:

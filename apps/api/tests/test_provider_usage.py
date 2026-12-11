@@ -15,7 +15,7 @@ from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRunStatus
 from dayboard.agent.budget import ProviderBudgetEstimate, ProviderBudgetGuard
 from dayboard.app.command_schemas import CommandRequest
-from dayboard.composition.platform import build_run_service
+from dayboard.composition.conversation_and_runs import build_run_service
 from dayboard.app.provider_usage_ports import (
     ProviderUsageAggregate,
     ProviderUsageCall,
@@ -170,7 +170,7 @@ async def test_runtime_events_are_serialized_with_independent_sessions(
     run_id = await service.create_command_run(user_context, request)
     await scope.coordinator.execute(user_context, run_id, scope.driver)
 
-    from dayboard.composition.platform import build_run_service
+    from dayboard.composition.conversation_and_runs import build_run_service
 
     events = await build_run_service(db_session).list_events(user_context, run_id)
     starts = [event for event in events if event.event_type == "tool_call_started"]
@@ -227,7 +227,7 @@ async def test_model_lifecycle_is_audited_without_user_stream_publication(
     run_id = await service.create_command_run(user_context, request)
     await scope.coordinator.execute(user_context, run_id, scope.driver)
 
-    from dayboard.composition.platform import build_run_service
+    from dayboard.composition.conversation_and_runs import build_run_service
 
     events = await build_run_service(db_session).list_events(user_context, run_id)
     assert "agent_model_completed" in {event.event_type for event in events}

@@ -9,8 +9,8 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.app.command_submission_service import CommandSubmissionService
-from dayboard.composition.platform import build_conversation_service, build_run_service
-from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
+from dayboard.composition.conversation_and_runs import build_conversation_service, build_run_service
+from dayboard.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from dayboard.app.clarifications import ClarificationService
 from dayboard.app.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 from dayboard.domain.errors import ActiveThreadRunError

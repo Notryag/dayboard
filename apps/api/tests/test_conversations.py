@@ -19,8 +19,8 @@ from dayboard.app.conversation_presentations import (
     dayboard_presentation_parts,
 )
 from dayboard.composition.commands import build_command_service
-from dayboard.composition.platform import build_conversation_service
-from dayboard.composition.platform import build_run_service
+from dayboard.composition.conversation_and_runs import build_conversation_service
+from dayboard.composition.conversation_and_runs import build_run_service
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.config import Settings
 from dayboard.domain.errors import InteractionConflictError

@@ -2,7 +2,7 @@
 
 from fastapi import Request
 from north.runtime import StreamBridge
-from dayboard.app.command_dispatcher import RedisCommandDispatcher
+from dayboard.integrations.redis_command_dispatcher import RedisCommandDispatcher
 
 
 def get_command_dispatcher(request: Request) -> RedisCommandDispatcher:

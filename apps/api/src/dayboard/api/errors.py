@@ -11,10 +11,52 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 import structlog
 
-from dayboard.domain.errors import ConversationArchivedError, ConversationNotFoundError
+from dayboard.app.auth_service import (
+    AuthenticationRequiredError,
+    IdentifierAlreadyRegisteredError,
+    InvalidCredentialsError,
+    InvalidEvalIdentityError,
+    InvalidEvalTokenError,
+)
+from dayboard.app.commands import CommandQueueUnavailableError
+from dayboard.app.reminders import ReminderNotFoundError, ReminderStateConflictError
+from dayboard.app.schedule_queries import InvalidScheduleCursor, InvalidScheduleRange
+from dayboard.app.scheduling import (
+    CalendarEntryNotFoundError,
+    ScheduleItemConflictError,
+    TaskItemNotFoundError,
+)
+from dayboard.domain.errors import (
+    ConversationArchivedError,
+    ConversationNotFoundError,
+    RunNotFoundError,
+)
 
 
 logger = structlog.get_logger(__name__)
+
+AUTH_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
+    AuthenticationRequiredError: (401, "AUTHENTICATION_REQUIRED", "Authentication required"),
+    IdentifierAlreadyRegisteredError: (
+        409,
+        "IDENTIFIER_ALREADY_REGISTERED",
+        "Username or email is already registered",
+    ),
+    InvalidCredentialsError: (401, "INVALID_CREDENTIALS", "Invalid credentials"),
+    InvalidEvalIdentityError: (401, "INVALID_EVAL_IDENTITY", "Eval identity is unavailable"),
+    InvalidEvalTokenError: (401, "INVALID_EVAL_TOKEN", "Invalid Eval token"),
+}
+
+SERVICE_ERRORS: dict[type[Exception], tuple[int, str]] = {
+    CalendarEntryNotFoundError: (404, "CALENDAR_ENTRY_NOT_FOUND"),
+    TaskItemNotFoundError: (404, "TASK_ITEM_NOT_FOUND"),
+    ScheduleItemConflictError: (409, "SCHEDULE_ITEM_CONFLICT"),
+    RunNotFoundError: (404, "RUN_NOT_FOUND"),
+    ReminderNotFoundError: (404, "REMINDER_NOT_FOUND"),
+    ReminderStateConflictError: (409, "REMINDER_STATE_CONFLICT"),
+    InvalidScheduleCursor: (422, "HTTP_422"),
+    InvalidScheduleRange: (422, "HTTP_422"),
+}
 
 
 class ApiErrorBody(BaseModel):
@@ -84,6 +126,27 @@ async def api_problem_handler(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def auth_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    status_code, code, message = AUTH_ERRORS[type(exc)]
+    return _response(request, status_code=status_code, code=code, message=message)
+
+
+async def service_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    status_code, code = SERVICE_ERRORS[type(exc)]
+    return _response(request, status_code=status_code, code=code, message=str(exc))
+
+
+async def command_queue_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, CommandQueueUnavailableError)
+    return _response(
+        request,
+        status_code=503,
+        code="COMMAND_QUEUE_UNAVAILABLE",
+        message=str(exc),
+        details={"run_id": str(exc.run_id)},
+    )
+
+
 async def conversation_not_found_handler(request: Request, _: Exception) -> JSONResponse:
     return _response(
         request,
@@ -146,6 +209,11 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 def configure_error_handling(app: FastAPI) -> None:
     app.add_exception_handler(ApiProblem, api_problem_handler)
+    for error_type in AUTH_ERRORS:
+        app.add_exception_handler(error_type, auth_error_handler)
+    for error_type in SERVICE_ERRORS:
+        app.add_exception_handler(error_type, service_error_handler)
+    app.add_exception_handler(CommandQueueUnavailableError, command_queue_error_handler)
     app.add_exception_handler(ConversationNotFoundError, conversation_not_found_handler)
     app.add_exception_handler(ConversationArchivedError, conversation_archived_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)

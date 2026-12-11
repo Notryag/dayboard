@@ -5,6 +5,10 @@ class ActiveThreadRunError(RuntimeError):
     """Raised when a conversation already has an active Run."""
 
 
+class RunNotFoundError(LookupError):
+    """Raised when a Run is outside the caller's trusted scope or missing."""
+
+
 class ConversationNotFoundError(LookupError):
     """Raised when a conversation is outside the caller's trusted scope or missing."""
 

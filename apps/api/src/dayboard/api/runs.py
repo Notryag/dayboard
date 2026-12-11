@@ -11,22 +11,13 @@ from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
 from north import RuntimeStreamEvent
 from north.runtime import END_SENTINEL, HEARTBEAT_SENTINEL, REPLAY_GAP_EVENT, StreamBridge
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.agent.presentation import project_runtime_stream_event
 from dayboard.api.auth import get_user_context
 from dayboard.api.dependencies import get_command_dispatcher, get_stream_bridge
-from dayboard.api.errors import ApiProblem
-from dayboard.app.command_dispatcher import RedisCommandDispatcher
-from dayboard.app.conversation_presentations import (
-    build_dayboard_presentation,
-    dayboard_presentation_parts,
-)
-from dayboard.composition.platform import (
-    build_conversation_service,
-    build_run_service,
-)
-from dayboard.db.session import get_session
+from dayboard.integrations.redis_command_dispatcher import RedisCommandDispatcher
+from dayboard.composition.http import RunDep, RunLifecycleDep
+from dayboard.domain.errors import RunNotFoundError
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
@@ -52,99 +43,44 @@ EXPOSED_RUN_EVENTS = TERMINAL_RUN_EVENTS | {
 @router.get("/api/runs/{run_id}", response_model=AgentRun)
 async def get_run(
     run_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    service: RunDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> AgentRun:
-    run = await build_run_service(session).get_run(user_context, run_id)
-    if run is None:
-        raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
-    return run
+    return await service.require_run(user_context, run_id)
 
 
 @router.get("/api/threads/{thread_id}/active-run", response_model=AgentRun | None)
 async def get_active_thread_run(
     thread_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    service: RunLifecycleDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> AgentRun | None:
-    try:
-        await build_conversation_service(session).require_thread(user_context, thread_id)
-    except LookupError as exc:
-        raise ApiProblem(
-            status_code=404,
-            code="THREAD_NOT_FOUND",
-            message="Conversation thread not found",
-        ) from exc
-    return await build_run_service(session).get_active_thread_run(user_context, thread_id)
+    return await service.get_active_thread_run(user_context, thread_id)
 
 
 @router.post("/api/runs/{run_id}/cancel", response_model=AgentRun)
 async def cancel_run(
     run_id: UUID,
+    service: RunLifecycleDep,
     dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
     stream_bridge: StreamBridge = Depends(get_stream_bridge),
-    session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> AgentRun:
-    service = build_run_service(session)
-    run = await service.get_run_for_update(user_context, run_id)
-    if run is None:
-        raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
-    transitioned = await service.mark_cancelled(
+    return await service.cancel(
         user_context,
-        run,
-        event_content="请求已取消",
+        run_id,
+        publish=stream_bridge.publish,
+        abort_queued_job=dispatcher.cancel,
     )
-    parts: list[dict] = []
-    if transitioned:
-        conversations = build_conversation_service(session)
-        existing_message = await conversations.get_assistant_message_for_run(user_context, run.id)
-        parts = dayboard_presentation_parts(
-            existing_message.presentation if existing_message is not None else None
-        )
-        await conversations.upsert_assistant_message(
-            user_context,
-            thread_id=run.thread_id,
-            run_id=run.id,
-            content="请求已取消",
-            presentation=build_dayboard_presentation(parts),
-        )
-    await session.commit()
-    if transitioned:
-        try:
-            await stream_bridge.publish(
-                str(run.id),
-                "run_cancelled",
-                {
-                    "content": "请求已取消",
-                    "parts": parts,
-                },
-            )
-        except Exception:
-            logger.warning(
-                "dayboard.run_stream.cancel_publish_failed",
-                run_id=str(run.id),
-                exc_info=True,
-            )
-    try:
-        await dispatcher.cancel(run_id)
-    except Exception:
-        pass
-    cancelled = await service.get_run(user_context, run_id)
-    if cancelled is None:
-        raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
-    return cancelled
 
 
 @router.get("/api/runs/{run_id}/events", response_model=list[AgentRunEvent])
 async def get_run_events(
     run_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    service: RunDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> list[AgentRunEvent]:
-    service = build_run_service(session)
-    if await service.get_run(user_context, run_id) is None:
-        raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
+    await service.require_run(user_context, run_id)
     return await service.list_events(user_context, run_id)
 
 
@@ -152,6 +88,7 @@ async def get_run_events(
 async def stream_run_events(
     run_id: UUID,
     request: Request,
+    service: RunLifecycleDep,
     last_event_id: str | None = Header(
         default=None,
         alias="Last-Event-ID",
@@ -159,39 +96,26 @@ async def stream_run_events(
         max_length=41,
     ),
     stream_bridge: StreamBridge = Depends(get_stream_bridge),
-    session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> StreamingResponse:
-    service = build_run_service(session)
-
     async def read_run_and_terminal_event() -> tuple[AgentRun | None, str | None]:
-        try:
-            run = await service.get_run(user_context, run_id)
-            if run is None:
-                return None, None
-            event_type = {
-                "completed": "run_completed",
-                "needs_clarification": "clarification_requested",
-                "failed": "run_failed",
-                "cancelled": "run_cancelled",
-            }.get(run.status.value)
-            if event_type is None:
-                return run, None
-            assistant = await build_conversation_service(session).get_assistant_message_for_run(
-                user_context, run_id
-            )
-            parts = dayboard_presentation_parts(
-                assistant.presentation if assistant is not None else None
-            )
-            data = {"content": run.last_ai_message, "parts": parts}
-            return run, f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
-        finally:
-            # Release the read transaction before yielding an event or waiting on Redis.
-            await session.rollback()
+        run, parts = await service.read_stream_snapshot(user_context, run_id)
+        if run is None:
+            return None, None
+        event_type = {
+            "completed": "run_completed",
+            "needs_clarification": "clarification_requested",
+            "failed": "run_failed",
+            "cancelled": "run_cancelled",
+        }.get(run.status.value)
+        if event_type is None:
+            return run, None
+        data = {"content": run.last_ai_message, "parts": parts}
+        return run, f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
     run, initial_terminal_event = await read_run_and_terminal_event()
     if run is None:
-        raise ApiProblem(status_code=404, code="RUN_NOT_FOUND", message="Run not found")
+        raise RunNotFoundError("Run not found")
 
     async def event_stream() -> AsyncIterator[str]:
         if initial_terminal_event is not None:

@@ -23,9 +23,9 @@ from dayboard.agent.run_execution import (
 )
 from dayboard.app.provider_usage_ports import ProviderUsageSettlementPort
 from dayboard.app.run_execution_coordinator import RunExecutionCoordinator
-from dayboard.composition.platform import open_runtime_event_service
+from dayboard.composition.conversation_and_runs import open_runtime_event_service
 from dayboard.config import Settings, get_settings
-from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
+from dayboard.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from dayboard.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
 from dayboard.db.session import SessionLocal
 

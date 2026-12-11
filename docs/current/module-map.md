@@ -47,7 +47,7 @@ flowchart TD
 | Prompt、模型可见 schema、工具绑定、运行时投影 | `dayboard.agent` | 应用服务、领域实体 |
 | Serialized scheduling tool operation | `dayboard.tools` 和 `dayboard.agent.tools` | North、API routes |
 | SQLAlchemy row、query、lock、mapping、Unit of Work | `dayboard.db` | application 或 domain modules |
-| Services 和 adapters 的具体构造 | 单一入口直接构造，共享组装放在 `dayboard.composition` | 应用服务和领域模型 |
+| Services 和 adapters 的具体构造 | HTTP 请求依赖放在 `dayboard.composition.http`，Worker 继续使用对应的组装入口 | 应用服务和领域模型 |
 | HTTP、auth、request validation、SSE framing | `dayboard.api` | 长时间运行的 Agent execution |
 | Queue 或 cron entry point | `dayboard.workers` | business rules、provider clients |
 | ASR、email 或其他 external provider adapter | `dayboard.integrations` | product policy |
@@ -96,7 +96,7 @@ domain
 - **公共契约：** application services，以及 `*_ports.py` 中的 storage/provider protocols。
 - **允许的依赖：** Dayboard Domain 和同层的应用接口。
 - **禁止的依赖：** API、composition、db、integrations、workers、North、FastAPI 和 SQLAlchemy。
-- **事务所有者：** 外层 API、Worker、serialized tool boundary，或刻意自包含的 settlement adapter；services 不隐藏 commits。
+- **事务所有者：** 普通 HTTP 写入由请求级依赖提交。Run 与 Account Recovery 的 Service 明确控制跨步事务的时机。Worker、工具和独立结算适配器按照各自调用边界提交。
 - **不变量：** ORM rows 和 provider-specific response objects 不会跨越 application ports。
 
 ### Dayboard Agent
@@ -116,27 +116,26 @@ domain
 - **公共契约：** Dayboard application ports 的实现。
 - **允许的依赖：** domain/core records 和 declared ports。
 - **禁止的依赖：** natural-language policy、prompt decisions、HTTP presentation。
-- **事务所有者：** 语音 repository 管理每次独立的状态写入。Run 的 Unit of Work 为应用层提供共享事务。
+- **事务所有者：** 认证和语音 repository 管理各自明确的原子持久化操作。Run 的 Unit of Work 为应用层提供共享事务。
 - **不变量：** contract 要求时，每个 product query 都按 user scope 限定。
 
 ### 组合根
 
 - **用途：** 从 settings 和 concrete adapters 构造完整的 API 与 Worker scopes。
 - **负责：** 仅 dependency wiring。
-- **公共契约：** Conversations、Runs、Scheduling 和 Reminders 的共享组装。语音和密码重置由各自的 API 模块直接组装。
+- **公共契约：** `composition/http.py` 统一组装 Router 所需的请求级 Service，Worker 使用对应功能的组装入口。
 - **允许的依赖：** 构造所需的所有 concrete outer implementations。
 - **禁止的依赖：** product decisions 或重复 workflows。
-- **事务所有者：** 除选择提供给 outer caller 的 Unit of Work 外，无其他事务所有权。
+- **事务所有者：** 普通 HTTP 写操作在写依赖退出时提交，异常时回滚。需要在用例过程中提交的流程由 Service 或 Repository 控制。
 - **不变量：** 不使用 service locator 或可变的 global request context。
 
 ### API 与 Worker
 
-- **代码入口：** `api/routes.py` 只组合路由；`health`、`reminders`、`scheduling`、`conversations`、`commands`、`runs` 和 `voice` 模块分别拥有对应 HTTP 契约。共享 FastAPI 依赖位于 `api/dependencies.py`，命令入队及失败映射归 `api/commands.py`。
+- **代码入口：** `api/routes.py` 只组合路由；`health`、`reminders`、`scheduling`、`conversations`、`commands`、`runs` 和 `voice` 模块分别拥有对应 HTTP 契约。进程级 FastAPI 依赖位于 `api/dependencies.py`，请求级 Service 依赖位于 `composition/http.py`。命令入队由 `CommandService` 编排。
 - **用途：** API 负责 HTTP/auth/SSE boundaries；Worker 负责 queued 和 cron entry points。
-- **负责：** transport validation、trusted context resolution、dispatch、job restoration，以及在声明的 use-case boundaries 上 commit 或 rollback。
+- **负责：** Router 拥有参数校验、可信上下文注入、HTTP 响应和 SSE 编码。Worker 拥有任务恢复与任务级资源。
 - **允许的依赖：** application services 和 composition scopes。
-- **禁止的依赖：** routes/jobs 中的 domain policy，或 API requests 内的 model execution。
-- **事务所有者：** 当 service contract 将该 boundary 分配给 endpoint/job 时，由 endpoint/job 提交完整 use case。
+- **禁止的依赖：** Router 不导入 SQLAlchemy 或 `dayboard.db`。业务规则由 Service 执行，模型执行由 Worker 启动。
 - **不变量：** queue payloads 只携带 `run_id`；Worker 从 PostgreSQL 恢复 identity 和 input。
 
 ### 集成

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Literal
 from uuid import UUID
 
 import structlog
@@ -8,22 +8,25 @@ from dayboard.domain.identity import UserContext
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.api.auth import get_user_context
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
-from dayboard.app.voice import VoiceProviderFailure, VoiceTranscriptionService
-from dayboard.app.voice_ports import AudioInput, SpeechToTextProvider
-from dayboard.config import Settings, get_settings
-from dayboard.db.session import get_session
-from dayboard.db.voice_repositories import VoiceTranscriptRepository
-from dayboard.domain.voice import VoiceCapabilities, VoiceTranscript
-from dayboard.integrations.audio_probe import (
+from dayboard.app.voice import (
+    MIN_AUDIO_DURATION_MS,
+    VoiceAudioTooLongError,
+    VoiceAudioTooShortError,
+    VoiceProviderFailure,
+)
+from dayboard.app.voice_ports import (
+    AudioInput,
     AudioProbeUnavailableError,
     InvalidAudioError,
-    PyavAudioMetadataProbe,
+    SpeechToTextProvider,
 )
+from dayboard.composition.http import AUDIO_METADATA_PROBE, VoiceDep
+from dayboard.config import Settings, get_settings
+from dayboard.domain.voice import VoiceCapabilities, VoiceTranscript
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
@@ -39,12 +42,6 @@ SUPPORTED_AUDIO_TYPES = {
     "audio/webm",
     "audio/ogg",
 }
-
-
-MIN_AUDIO_DURATION_MS = 500
-
-
-AUDIO_METADATA_PROBE = PyavAudioMetadataProbe()
 
 
 class VoiceStartupMetricRequest(BaseModel):
@@ -96,7 +93,7 @@ async def record_voice_startup_metric(
 @limiter.limit(lambda: get_settings().rate_limit_voice)
 async def create_voice_transcription(
     request: Request,
-    session: Annotated[AsyncSession, Depends(get_session)],
+    service: VoiceDep,
     audio: UploadFile = File(...),
     language: str | None = Form(default="zh"),
     user_context: UserContext = Depends(get_user_context),
@@ -127,7 +124,14 @@ async def create_voice_transcription(
             details={"max_upload_bytes": settings.asr_max_upload_bytes},
         )
     try:
-        metadata = await AUDIO_METADATA_PROBE.inspect(content, content_type=content_type)
+        return await service.transcribe_upload(
+            user_context,
+            provider,
+            AudioInput(content=content, content_type=content_type, filename=audio.filename),
+            probe=AUDIO_METADATA_PROBE,
+            max_duration_seconds=settings.asr_max_audio_seconds,
+            language=language,
+        )
     except InvalidAudioError as exc:
         raise ApiProblem(
             status_code=422,
@@ -140,33 +144,20 @@ async def create_voice_transcription(
             code="VOICE_VALIDATION_UNAVAILABLE",
             message="Audio validation is temporarily unavailable",
         ) from exc
-    if metadata.duration_ms < MIN_AUDIO_DURATION_MS:
+    except VoiceAudioTooShortError as exc:
         raise ApiProblem(
             status_code=422,
             code="VOICE_TOO_SHORT",
             message="Audio recording is too short",
             details={"min_duration_ms": MIN_AUDIO_DURATION_MS},
-        )
-    if metadata.duration_ms > settings.asr_max_audio_seconds * 1000:
+        ) from exc
+    except VoiceAudioTooLongError as exc:
         raise ApiProblem(
             status_code=413,
             code="VOICE_TOO_LONG",
             message="Audio recording is too long",
             details={"max_duration_seconds": settings.asr_max_audio_seconds},
-        )
-    service = VoiceTranscriptionService(VoiceTranscriptRepository(session))
-    try:
-        return await service.transcribe(
-            user_context,
-            provider,
-            AudioInput(
-                content=content,
-                content_type=content_type,
-                filename=audio.filename,
-                duration_ms=metadata.duration_ms,
-            ),
-            language=language,
-        )
+        ) from exc
     except VoiceProviderFailure as exc:
         raise ApiProblem(
             status_code=502,
@@ -196,10 +187,10 @@ async def get_voice_capabilities(
 )
 async def get_voice_transcription(
     transcript_id: UUID,
-    session: Annotated[AsyncSession, Depends(get_session)],
+    service: VoiceDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> VoiceTranscript:
-    transcript = await VoiceTranscriptRepository(session).get(user_context, transcript_id)
+    transcript = await service.get_transcription(user_context, transcript_id)
     if transcript is None:
         raise HTTPException(status_code=404, detail="Voice transcript not found")
     return transcript

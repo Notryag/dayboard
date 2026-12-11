@@ -18,6 +18,16 @@ class PasswordHasher(Protocol):
     def hash(self, password: str) -> str: ...
 
 
+class PasswordResetMailer(Protocol):
+    async def send_password_reset(
+        self,
+        *,
+        recipient: str,
+        reset_url: str,
+        expires_minutes: int,
+    ) -> None: ...
+
+
 class AccountRecoveryStore(Protocol):
     async def replace_active_token(
         self,

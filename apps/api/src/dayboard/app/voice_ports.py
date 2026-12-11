@@ -13,6 +13,23 @@ from dayboard.domain.identity import UserContext
 from dayboard.domain.voice import VoiceTranscript
 
 
+class InvalidAudioError(ValueError):
+    """The uploaded bytes do not contain readable audio metadata."""
+
+
+class AudioProbeUnavailableError(RuntimeError):
+    """The server cannot currently inspect uploaded audio."""
+
+
+@dataclass(frozen=True, slots=True)
+class AudioMetadata:
+    duration_ms: int
+
+
+class AudioMetadataProbe(Protocol):
+    async def inspect(self, content: bytes, *, content_type: str) -> AudioMetadata: ...
+
+
 @dataclass(frozen=True, slots=True)
 class AudioInput:
     content: bytes
@@ -49,6 +66,8 @@ class SpeechToTextProvider(Protocol):
 
 class VoiceTranscriptStore(Protocol):
     """Transcript writes are committed before the store returns."""
+
+    async def get(self, context: UserContext, transcript_id: UUID) -> VoiceTranscript | None: ...
 
     async def create(
         self,

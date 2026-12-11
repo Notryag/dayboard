@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from dayboard.app.command_dispatcher import RedisCommandDispatcher
+from dayboard.integrations.redis_command_dispatcher import RedisCommandDispatcher
 async def test_redis_dispatcher_enqueues_serializable_unique_job(
 ) -> None:
     captured = {}
@@ -53,7 +53,7 @@ async def test_redis_dispatcher_aborts_run_job(user_context, monkeypatch) -> Non
             captured["timeout"] = timeout
             return True
 
-    monkeypatch.setattr("dayboard.app.command_dispatcher.Job", FakeJob)
+    monkeypatch.setattr("dayboard.integrations.redis_command_dispatcher.Job", FakeJob)
     redis = object()
     dispatcher = RedisCommandDispatcher(redis, queue_name="dayboard:test")
     run_id = uuid4()

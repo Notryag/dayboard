@@ -1,25 +1,19 @@
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
-from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
-from dayboard.app.account_recovery import AccountRecoveryService
+from dayboard.app.account_recovery import deliver_password_reset
+from dayboard.app.account_recovery_ports import PasswordResetMailer
+from dayboard.composition.http import AccountRecoveryDep, get_password_reset_mailer
 from dayboard.config import Settings, get_settings
-from dayboard.db.account_recovery_repository import AccountRecoveryRepository
-from dayboard.db.session import get_session
-from dayboard.integrations.email import PasswordResetMailer, SmtpPasswordResetMailer
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 logger = structlog.get_logger(__name__)
-password_hasher = PasswordHash.recommended()
 
 
 class PasswordResetRequest(BaseModel):
@@ -39,48 +33,6 @@ class AuthCapabilitiesResponse(BaseModel):
     password_reset_available: bool
 
 
-def get_password_reset_mailer(
-    settings: Settings = Depends(get_settings),
-) -> PasswordResetMailer | None:
-    if not settings.password_reset_mail_enabled:
-        return None
-    smtp_password = (
-        settings.smtp_password.get_secret_value() if settings.smtp_password is not None else None
-    )
-    return SmtpPasswordResetMailer(
-        host=settings.smtp_host or "",
-        port=settings.smtp_port,
-        username=settings.smtp_username,
-        password=smtp_password,
-        security=settings.smtp_security,
-        from_address=settings.mail_from_address or "",
-        from_name=settings.mail_from_name,
-    )
-
-
-async def _deliver_password_reset(
-    mailer: PasswordResetMailer,
-    *,
-    recipient: str,
-    reset_url: str,
-    expires_minutes: int,
-    user_id: str,
-) -> None:
-    try:
-        await mailer.send_password_reset(
-            recipient=recipient,
-            reset_url=reset_url,
-            expires_minutes=expires_minutes,
-        )
-        logger.info("dayboard.auth.password_reset_delivered", user_id=user_id)
-    except Exception as exc:
-        logger.error(
-            "dayboard.auth.password_reset_delivery_failed",
-            user_id=user_id,
-            error_type=type(exc).__name__,
-        )
-
-
 @router.get("/capabilities", response_model=AuthCapabilitiesResponse)
 async def auth_capabilities(
     settings: Settings = Depends(get_settings),
@@ -98,7 +50,7 @@ async def request_password_reset(
     request: Request,
     body: PasswordResetRequest,
     background_tasks: BackgroundTasks,
-    session: AsyncSession = Depends(get_session),
+    service: AccountRecoveryDep,
     settings: Settings = Depends(get_settings),
     mailer: PasswordResetMailer | None = Depends(get_password_reset_mailer),
 ) -> PasswordResetRequestResponse:
@@ -114,24 +66,20 @@ async def request_password_reset(
             message="Password reset email is not configured",
         )
 
-    async with session.begin():
-        service = AccountRecoveryService(AccountRecoveryRepository(session), password_hasher)
-        issued = await service.issue_token(
-            str(body.email),
-            ttl_seconds=settings.password_reset_ttl_seconds,
-        )
+    issued = await service.issue_token(
+        str(body.email),
+        ttl_seconds=settings.password_reset_ttl_seconds,
+    )
     if issued is None:
         logger.info("dayboard.auth.password_reset_requested", account_found=False)
         return generic
 
-    reset_url = f"{settings.public_web_url}/?reset_token={quote(issued.raw_token, safe='')}"
     background_tasks.add_task(
-        _deliver_password_reset,
+        deliver_password_reset,
+        issued,
         mailer,
-        recipient=issued.recipient,
-        reset_url=reset_url,
-        expires_minutes=max(1, settings.password_reset_ttl_seconds // 60),
-        user_id=str(issued.user_id),
+        public_web_url=settings.public_web_url,
+        ttl_seconds=settings.password_reset_ttl_seconds,
     )
     logger.info(
         "dayboard.auth.password_reset_requested",
@@ -146,15 +94,13 @@ async def request_password_reset(
 async def confirm_password_reset(
     request: Request,
     body: PasswordResetConfirmRequest,
-    session: AsyncSession = Depends(get_session),
+    service: AccountRecoveryDep,
 ) -> None:
     del request
-    async with session.begin():
-        service = AccountRecoveryService(AccountRecoveryRepository(session), password_hasher)
-        if not await service.reset_password(body.token, body.password):
-            raise ApiProblem(
-                status_code=400,
-                code="PASSWORD_RESET_TOKEN_INVALID",
-                message="Password reset link is invalid or expired",
-            )
+    if not await service.reset_password(body.token, body.password):
+        raise ApiProblem(
+            status_code=400,
+            code="PASSWORD_RESET_TOKEN_INVALID",
+            message="Password reset link is invalid or expired",
+        )
     logger.info("dayboard.auth.password_reset_completed")

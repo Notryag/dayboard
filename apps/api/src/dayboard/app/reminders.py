@@ -23,6 +23,14 @@ from dayboard.domain.reminders import (
 SourceKey = tuple[UUID, ReminderSourceType, UUID]
 
 
+class ReminderNotFoundError(LookupError):
+    pass
+
+
+class ReminderStateConflictError(RuntimeError):
+    pass
+
+
 class DeliveryDisposition(StrEnum):
     deliver = "deliver"
     expire = "expire"
@@ -157,41 +165,42 @@ class ReminderService:
         self,
         context: UserContext,
         delivery_id: UUID,
-    ) -> tuple[ReminderDelivery | None, bool]:
+    ) -> ReminderDelivery:
         delivery = await self.deliveries.get_for_update(context, delivery_id)
         if delivery is None:
-            return None, False
+            raise ReminderNotFoundError("Reminder not found")
         if delivery.status is not ReminderDeliveryStatus.delivered:
-            return delivery, False
+            raise ReminderStateConflictError("Only delivered reminders can be marked read")
         if delivery.read_at is not None:
-            return delivery, True
+            return delivery
         updated = await self.deliveries.mark_read(
             context,
             delivery_id,
             read_at=self.clock(),
         )
-        return updated, updated is not None
+        if updated is None:
+            raise ReminderNotFoundError("Reminder not found")
+        return updated
 
     async def retry_failed(
         self,
         context: UserContext,
         delivery_id: UUID,
-    ) -> tuple[ReminderDelivery | None, bool]:
+    ) -> ReminderDelivery:
         candidate = await self.deliveries.get(context, delivery_id)
         if candidate is None:
-            return None, False
+            raise ReminderNotFoundError("Reminder not found")
         if candidate.status is not ReminderDeliveryStatus.failed:
-            return candidate, False
+            raise ReminderStateConflictError("Reminder cannot be retried in its current state")
         locked_sources = await self._locked_source_map([candidate])
         delivery = await self.deliveries.get_for_update(context, delivery_id)
         if delivery is None:
-            return None, False
-        if delivery.status is not ReminderDeliveryStatus.failed:
-            return delivery, False
+            raise ReminderNotFoundError("Reminder not found")
         source = locked_sources.get(_delivery_key(delivery))
         now = self.clock()
         if (
-            delivery_disposition(
+            delivery.status is not ReminderDeliveryStatus.failed
+            or delivery_disposition(
                 delivery,
                 source,
                 now=now,
@@ -199,13 +208,15 @@ class ReminderService:
             )
             is not DeliveryDisposition.deliver
         ):
-            return delivery, False
+            raise ReminderStateConflictError("Reminder cannot be retried in its current state")
         updated = await self.deliveries.retry_failed(
             context,
             delivery_id,
             retry_at=now,
         )
-        return updated, updated is not None
+        if updated is None:
+            raise ReminderNotFoundError("Reminder not found")
+        return updated
 
     async def process_due_in_app(self, *, limit: int = 100) -> ReminderProcessingResult:
         now = self.clock()

@@ -1,17 +1,29 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from uuid import UUID
 
 from dayboard.domain.identity import UserContext
 
 from dayboard.app.voice_ports import (
     AudioInput,
+    AudioMetadataProbe,
     SpeechToTextProvider,
     TranscriptionError,
     VoiceTranscriptStore,
 )
 from dayboard.domain.voice import VoiceTranscript
+
+MIN_AUDIO_DURATION_MS = 500
+
+
+class VoiceAudioTooShortError(ValueError):
+    pass
+
+
+class VoiceAudioTooLongError(ValueError):
+    pass
 
 
 class VoiceTranscriptTransitionError(RuntimeError):
@@ -25,6 +37,33 @@ class VoiceProviderFailure(RuntimeError):
 class VoiceTranscriptionService:
     def __init__(self, transcripts: VoiceTranscriptStore) -> None:
         self.transcripts = transcripts
+
+    async def get_transcription(
+        self, context: UserContext, transcript_id: UUID
+    ) -> VoiceTranscript | None:
+        return await self.transcripts.get(context, transcript_id)
+
+    async def transcribe_upload(
+        self,
+        context: UserContext,
+        provider: SpeechToTextProvider,
+        audio: AudioInput,
+        *,
+        probe: AudioMetadataProbe,
+        max_duration_seconds: int,
+        language: str | None,
+    ) -> VoiceTranscript:
+        metadata = await probe.inspect(audio.content, content_type=audio.content_type)
+        if metadata.duration_ms < MIN_AUDIO_DURATION_MS:
+            raise VoiceAudioTooShortError("Audio recording is too short")
+        if metadata.duration_ms > max_duration_seconds * 1000:
+            raise VoiceAudioTooLongError("Audio recording is too long")
+        return await self.transcribe(
+            context,
+            provider,
+            replace(audio, duration_ms=metadata.duration_ms),
+            language=language,
+        )
 
     async def _persist_failure(
         self,

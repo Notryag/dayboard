@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
+from dayboard.domain.errors import RunNotFoundError
 from dayboard.domain.events import (
     EventExtensionEnvelope,
     build_run_failure_event_extension,
@@ -201,6 +202,12 @@ class AgentRunService:
 
     async def get_run(self, context: UserContext, run_id: UUID) -> AgentRun | None:
         return await self.runs.get(context, run_id)
+
+    async def require_run(self, context: UserContext, run_id: UUID) -> AgentRun:
+        run = await self.get_run(context, run_id)
+        if run is None:
+            raise RunNotFoundError("Run not found")
+        return run
 
     async def get_run_for_update(
         self,

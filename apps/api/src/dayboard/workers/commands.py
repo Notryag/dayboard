@@ -12,7 +12,7 @@ from north.runtime import RedisStreamBridge
 import structlog
 
 from dayboard.composition.reminders import build_reminder_service
-from dayboard.composition.platform import build_conversation_service, build_run_service
+from dayboard.composition.conversation_and_runs import build_conversation_service, build_run_service
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.app.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 from dayboard.config import get_settings

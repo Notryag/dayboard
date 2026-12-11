@@ -8,7 +8,7 @@ from dayboard.app.clarifications import ClarificationService
 from dayboard.app.commands import CommandService
 from dayboard.app.command_submission_service import CommandSubmissionService
 from dayboard.app.run_execution_coordinator import RunExecutionCoordinator
-from dayboard.db.platform_uow import SqlAlchemyRunUnitOfWork
+from dayboard.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 
 
 def build_command_service(session: AsyncSession) -> CommandService:

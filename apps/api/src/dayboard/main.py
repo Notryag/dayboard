@@ -14,7 +14,7 @@ from dayboard.api.errors import configure_error_handling
 from dayboard.api.auth import router as auth_router
 from dayboard.api.account_recovery import router as account_recovery_router
 from dayboard.api.routes import router
-from dayboard.app.command_dispatcher import RedisCommandDispatcher
+from dayboard.integrations.redis_command_dispatcher import RedisCommandDispatcher
 from dayboard.config import get_settings
 from dayboard.integrations.speech import (
     AliyunSpeechProvider,

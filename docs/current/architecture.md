@@ -69,7 +69,7 @@ Thread 的生命周期和角色彼此正交：`status` 是受约束的 `active |
 | 边界 | 负责 | 不得负责 |
 | --- | --- | --- |
 | Web | 已认证的展示、录音手势、REST/SSE 客户端 | 意图策略、可信身份、持久化 |
-| FastAPI | auth、校验、用户上下文、直接读写、Run 创建、SSE framing | 长时间运行的 Agent 执行 |
+| FastAPI | HTTP 鉴权适配、参数校验、响应与错误映射、SSE framing | SQL、业务流程、长时间运行的 Agent 执行 |
 | Worker | 队列任务执行、依赖组装、过期 Run 恢复、提醒投递 | 浏览器会话 |
 | North | 通用 Agent loop、模型/工具执行、规范的运行时流 | Dayboard 产品概念 |
 | Dayboard 会话与 Run 模块 | identity、Conversation/Run contracts、生命周期协调、持久化 ports | North 或 scheduling concepts |
@@ -124,7 +124,7 @@ Dayboard API package 按职责拆分：
 ```text
 dayboard.api           HTTP, SSE, request and response schemas
 dayboard.app           product use cases and deterministic command orchestration
-dayboard.composition   outer process wiring, database adapters, and FastAPI dependencies
+dayboard.composition   dependency wiring for HTTP and workers
 dayboard.agent         prompt, North assembly, Run driver, and result projection
 dayboard.domain        product models and deterministic validation
 dayboard.tools         thin Agent-facing adapters
@@ -133,17 +133,19 @@ dayboard.workers       arq Run and reminder jobs
 dayboard.integrations  ASR and external provider adapters
 ```
 
+HTTP 功能沿 `api` → `app` → `db` 调用。Router 负责解析请求、调用 Service 和映射 HTTP 响应。Service 负责业务规则与操作顺序，通过存储接口使用 Repository。Repository 负责 SQL、ORM、用户范围查询、行锁与约束。`composition/http.py` 通过 `Depends` 组装请求级 Service，并为普通写入口在发送响应前提交或在失败时回滚。只读入口使用独立的读依赖。
+
 可信 `UserContext` 从普通 Bearer 会话或专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
 
 Dayboard 的组合根为会话、Run 和幂等服务注入各自使用的 store。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 提交同一事务中的写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`dayboard.composition.commands` 组装命令服务，`dayboard.composition.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
 
-日历和任务的分页查询各自接收所需的 store。`SchedulingService` 另外使用 Reminder Outbox store，写入相关 repository 共用一个 `AsyncSession`。API 在一次完整的直接写入后提交。Agent 工具在业务数据、回执和展示卡片全部写入后提交，失败时回滚整个事务。SQLAlchemy row mapping 留在 `dayboard.db`。
+日历和任务的查询由 `SchedulingService` 校验查询范围并分页。调度写入和 Reminder Outbox 共用一个事务，HTTP 请求的写依赖统一提交。Agent 工具在业务数据、回执和展示卡片全部写入后提交，失败时回滚整个事务。SQLAlchemy row mapping 留在 `dayboard.db`。
 
-Reminder inbox 和 delivery processing 通过 delivery 和 source-projection ports 接收 domain snapshots。`dayboard.composition` 将两个 repository 绑定到同一个 SQLAlchemy session。API 写入口和 Worker 使用 `SessionLocal.begin()` 开启短事务，正常退出时提交，发生异常时回滚。 Due processing 首先读取 candidate deliveries，按稳定顺序锁定 user-scoped source rows，然后才 claim 仍然到期的 Reminder rows。这与 Scheduling 的 source-then-delivery lock order 一致，使并发 rescheduling 具备线性化语义，而不会把旧 reminder 与尚未提交的新 source 混在一起。Source checking 以及向 `delivered`、`expired` 或 `cancelled` 的 transitions 在一个短 database transaction 中完成。跨越外部 notification provider 时不会持有 transaction；未来的 Web Push adapter 必须在网络投递前 commit claim，并在第二个 transaction 中完成结果。仅属于 queue 的 states 不会暴露为 inbox entries。
+Reminder inbox 和 delivery processing 通过 delivery 和 source-projection ports 接收 domain snapshots。`dayboard.composition` 将两个 repository 绑定到同一个 SQLAlchemy session。HTTP 写入口使用请求级提交依赖，Worker 使用 `SessionLocal.begin()`。Due processing 首先读取 candidate deliveries，按稳定顺序锁定 user-scoped source rows，然后才 claim 仍然到期的 Reminder rows。这与 Scheduling 的 source-then-delivery lock order 一致，使并发 rescheduling 具备线性化语义，而不会把旧 reminder 与尚未提交的新 source 混在一起。Source checking 以及向 `delivered`、`expired` 或 `cancelled` 的 transitions 在一个短 database transaction 中完成。跨越外部 notification provider 时不会持有 transaction；未来的 Web Push adapter 必须在网络投递前 commit claim，并在第二个 transaction 中完成结果。仅属于 queue 的 states 不会暴露为 inbox entries。
 
-语音路由通过 `get_session` 获取请求会话，并直接构造所需的 repository 和转写服务。服务先写入 `processing`，调用 ASR 后再写入 `completed` 或 `failed`。Repository 在该会话上为每步操作开启短事务，等待 ASR 期间释放数据库连接。终态更新只锁定属于当前用户且仍处于 `processing` 的记录。Repository 返回领域对象，ORM 行和 provider request metadata 留在 `dayboard.db`。
+语音路由处理上传并调用 `VoiceTranscriptionService`。服务通过注入的音频探测器检查时长。服务先写入 `processing`，调用 ASR 后再写入 `completed` 或 `failed`。Repository 在该会话上为每步操作开启短事务，等待 ASR 期间释放数据库连接。终态更新只锁定属于当前用户且仍处于 `processing` 的记录。Repository 返回领域对象，ORM 行和 provider request metadata 留在 `dayboard.db`。
 
-Account Recovery 的 service 直接依赖 `AccountRecoveryStore`，负责 CSPRNG token generation、SHA-256 token digests、password-hasher orchestration 和 expiry policy。API 通过 `get_session` 获取请求会话，用 `session.begin()` 提交 token issue 或 successful consumption，再安排 email delivery 或返回重置结果。密码重置成功后，前端清除本地会话 token。Repository operations 首先锁定 `UserRow`，再重新验证并锁定 reset tokens 和 credentials。Login 首先只读取 credential snapshot，结束该 read transaction，然后在 worker thread 中验证 password，期间不持有 database lock。随后，一个短 write transaction 获取同一个 User-row gate，重新验证 password hash 和 active account state，并创建 Session。因此，并发 reset 要么使 snapshot 失效，要么撤销 reset 之前提交的 Session。Password update、所有 unused-token consumption 和所有 active-Session revocation 要么一起 commit，要么一起 rollback。Raw reset tokens 只存在于 outbound reset URL 中，从不存储。
+Account Recovery 的 service 直接依赖 `AccountRecoveryStore`，负责 CSPRNG token generation、SHA-256 token digests、password-hasher orchestration 和 expiry policy。Service 使用 composition 注入的事务完成 token 签发或消费。签发提交后，API 安排邮件后台投递。密码重置成功后，前端清除本地会话 token。Repository operations 首先锁定 `UserRow`，再重新验证并锁定 reset tokens 和 credentials。Login 首先只读取 credential snapshot，结束该 read transaction，然后在 worker thread 中验证 password，期间不持有 database lock。随后，一个短 write transaction 获取同一个 User-row gate，重新验证 password hash 和 active account state，并创建 Session。因此，并发 reset 要么使 snapshot 失效，要么撤销 reset 之前提交的 Session。Password update、所有 unused-token consumption 和所有 active-Session revocation 要么一起 commit，要么一起 rollback。Raw reset tokens 只存在于 outbound reset URL 中，从不存储。
 
 Provider Usage 在 Run 到达其权威终态后，通过一个狭窄的 settlement port。SQLAlchemy settlement adapter 打开自己的短 Session，将 SQL 委托给 repository，并在没有 feature-specific Unit-of-Work 或 application service 的情况下 commit 或 rollback。Typed aggregates 和 storage-neutral settlement results 跨越该 port；SQLAlchemy rows 保留在 `dayboard.db` 中。PostgreSQL 通过对可信 Run 执行 user-scoped 的 `INSERT ... SELECT` 来插入，因此错误的 user 无法创建记录或占用唯一的 `(user_id, run_id)` key。并发 settlement 具有幂等性且不可变：恰好一个 transaction 创建 aggregate，且只有该 winner 可以协调之前的 Redis budget reservation。Usage persistence 或 budget-reconciliation failures 会被记录，但不会改变 completed 或 failed Run outcome。
 
@@ -157,7 +159,7 @@ Provider Usage 在 Run 到达其权威终态后，通过一个狭窄的 settleme
 
 持久化 Run-event extensions 通过 `EventExtensionEnvelope(kind, schema_version, payload)` 遵循同一所有权规则。通用的 event type、category、content 和 ordering 仍是应用层 fields。Dayboard 的 North adapter 构造 typed model/tool payloads，而应用层在 persistence 前构造 failure 和 interaction-state payloads。PostgreSQL 分别存储 extension kind、version 和 JSONB payload，并拒绝不完整的 envelopes。面向用户的 SSE 只接收投影后的 product status，永远不会暴露 diagnostic extension payload。
 
-architecture check 阻止 Dayboard Domain 和 Application 导入外层 product/framework layers，并确保 Run driver 独立于 settings、persistence 和 composition。显式的 composition modules 负责连接这些依赖。
+architecture check 阻止 API 导入数据库模块或 SQLAlchemy，阻止 Dayboard Domain 和 Application 导入外层 product/framework layers，并确保 Run driver 独立于 settings、persistence 和 composition。显式的 composition modules 负责连接这些依赖。
 
 写入使用 PostgreSQL transactions。Scheduling mutations 通过 `expected_row_version` 使用乐观并发；可重试的 Agent writes 也使用 server-derived operation identities。Schedule mutation 与其 pending-reminder cancellation/replacement 属于同一个 transaction，因此二者不会有任何一个脱离另一个而存活。
 

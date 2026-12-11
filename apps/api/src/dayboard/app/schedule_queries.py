@@ -14,10 +14,28 @@ from dayboard.domain.identity import UserContext
 from dayboard.app.scheduling_ports import CalendarEntryStore, TaskItemStore
 from dayboard.domain.calendar import CalendarEntry, CalendarTimingKind, Reminder
 from dayboard.domain.tasks import TaskItem, TaskStatus
+from dayboard.timezones import resolve_local_date_window
 
 
 class InvalidScheduleCursor(ValueError):
     pass
+
+
+class InvalidScheduleRange(ValueError):
+    pass
+
+
+def _validate_aware_range(
+    start: datetime | None,
+    end: datetime | None,
+    start_name: str,
+    end_name: str,
+) -> None:
+    for value, name in ((start, start_name), (end, end_name)):
+        if value is not None and value.utcoffset() is None:
+            raise InvalidScheduleRange(f"{name} must include a timezone offset")
+    if start is not None and end is not None and start >= end:
+        raise InvalidScheduleRange(f"{start_name} must be before {end_name}")
 
 
 class CalendarEntryView(BaseModel):
@@ -117,11 +135,30 @@ async def list_calendar_entries(
     context: UserContext,
     *,
     status: Literal["current", "scheduled", "completed", "cancelled", "all"],
+    period: Literal["today", "tomorrow"] | None,
+    selected_date: date | None,
     start_time: datetime | None,
     end_time: datetime | None,
     cursor: str | None,
     limit: int,
 ) -> SchedulePage[CalendarEntryView]:
+    if period is not None and selected_date is not None:
+        raise InvalidScheduleRange("period cannot be combined with date")
+    if (period is not None or selected_date is not None) and (
+        start_time is not None or end_time is not None
+    ):
+        parameter = "period" if period is not None else "date"
+        raise InvalidScheduleRange(f"{parameter} cannot be combined with from or to")
+    if period is not None:
+        local_today = datetime.now(ZoneInfo(context.timezone)).date()
+        selected_date = local_today + timedelta(days=0 if period == "today" else 1)
+    if selected_date is not None:
+        start_time, end_time = resolve_local_date_window(
+            selected_date,
+            selected_date,
+            context.timezone,
+        )
+    _validate_aware_range(start_time, end_time, "from", "to")
     cursor_start = None
     cursor_id = None
     if cursor:
@@ -162,17 +199,29 @@ async def list_calendar_entries(
         next_cursor=next_cursor,
     )
 
+
 async def list_task_items(
     task_items: TaskItemStore,
     context: UserContext,
     *,
     status: TaskStatus | None,
     due_kind: Literal["all", "dated", "undated"],
+    selected_date: date | None,
     due_from: datetime | None,
     due_to: datetime | None,
     cursor: str | None,
     limit: int,
 ) -> SchedulePage[TaskItemView]:
+    if selected_date is not None and (due_from is not None or due_to is not None):
+        raise InvalidScheduleRange("date cannot be combined with due_from or due_to")
+    if selected_date is not None and due_kind == "undated":
+        raise InvalidScheduleRange("date cannot be combined with due_kind=undated")
+    if due_kind == "undated" and (due_from is not None or due_to is not None):
+        raise InvalidScheduleRange("due_kind=undated cannot be combined with due_from or due_to")
+    if selected_date is not None:
+        due_from, due_to = resolve_local_date_window(selected_date, selected_date, context.timezone)
+        due_kind = "dated"
+    _validate_aware_range(due_from, due_to, "due_from", "due_to")
     cursor_due = None
     cursor_created = None
     cursor_id = None

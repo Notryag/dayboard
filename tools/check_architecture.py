@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Fail when a lower application layer imports a higher product layer."""
+"""Enforce dependency boundaries between Dayboard layers."""
 
 from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+from importlib.util import resolve_name
 from pathlib import Path
 
 
@@ -47,6 +48,11 @@ class Violation:
 
 RULES = (
     LayerRule(
+        name="dayboard.api",
+        source_root=DAYBOARD_ROOT / "api",
+        forbidden_import_prefixes=("dayboard.db", "sqlalchemy"),
+    ),
+    LayerRule(
         name="dayboard.domain",
         source_root=DAYBOARD_ROOT / "domain",
         forbidden_import_prefixes=(
@@ -84,12 +90,14 @@ RULES = (
 
 def imported_modules(path: Path) -> list[tuple[int, str]]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    package = ".".join((DAYBOARD_ROOT.name, *path.parent.relative_to(DAYBOARD_ROOT).parts))
     modules: list[tuple[int, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             modules.extend((node.lineno, alias.name) for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            modules.append((node.lineno, node.module))
+        elif isinstance(node, ast.ImportFrom):
+            module = resolve_name("." * node.level + (node.module or ""), package)
+            modules.extend((node.lineno, f"{module}.{alias.name}") for alias in node.names)
     return modules
 
 

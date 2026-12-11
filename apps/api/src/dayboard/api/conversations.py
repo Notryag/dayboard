@@ -6,17 +6,14 @@ from dayboard.domain.conversations import ConversationThread
 from dayboard.domain.identity import UserContext
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.api.auth import get_user_context
-from dayboard.api.errors import ApiProblem
 from dayboard.app.clarifications import public_conversation_state
 from dayboard.app.conversation_presentations import (
     DayboardConversationMessagePage,
     project_conversation_message_page,
 )
-from dayboard.composition.platform import build_conversation_service
-from dayboard.db.session import get_session
+from dayboard.composition.http import ConversationDep, ConversationWriteDep
 from dayboard.domain.interactions import (
     ClarificationConversationState,
 )
@@ -31,24 +28,18 @@ class ThreadCreateRequest(BaseModel):
 @router.post("/api/threads", response_model=ConversationThread, status_code=status.HTTP_201_CREATED)
 async def create_thread(
     body: ThreadCreateRequest,
-    session: AsyncSession = Depends(get_session),
+    conversations: ConversationWriteDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> ConversationThread:
-    conversations = build_conversation_service(session)
-    thread = await conversations.create_thread(user_context, title=body.title)
-    await session.commit()
-    return thread
+    return await conversations.create_thread(user_context, title=body.title)
 
 
 @router.put("/api/conversation", response_model=ConversationThread)
 async def get_or_create_primary_conversation(
-    session: AsyncSession = Depends(get_session),
+    conversations: ConversationWriteDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> ConversationThread:
-    conversations = build_conversation_service(session)
-    thread = await conversations.get_or_create_primary_thread(user_context)
-    await session.commit()
-    return thread
+    return await conversations.get_or_create_primary_thread(user_context)
 
 
 @router.get(
@@ -57,25 +48,17 @@ async def get_or_create_primary_conversation(
 )
 async def get_thread_messages(
     thread_id: UUID,
+    conversations: ConversationDep,
     before: UUID | None = None,
     limit: int = Query(default=30, ge=1, le=100),
-    session: AsyncSession = Depends(get_session),
     user_context: UserContext = Depends(get_user_context),
 ) -> DayboardConversationMessagePage:
-    conversations = build_conversation_service(session)
-    try:
-        page = await conversations.list_message_page(
-            user_context,
-            thread_id,
-            before=before,
-            limit=limit,
-        )
-    except LookupError as exc:
-        raise ApiProblem(
-            status_code=404,
-            code="THREAD_NOT_FOUND",
-            message="Conversation thread not found",
-        ) from exc
+    page = await conversations.list_message_page(
+        user_context,
+        thread_id,
+        before=before,
+        limit=limit,
+    )
     return project_conversation_message_page(page)
 
 
@@ -85,15 +68,8 @@ async def get_thread_messages(
 )
 async def get_thread_state(
     thread_id: UUID,
-    session: AsyncSession = Depends(get_session),
+    conversations: ConversationDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> ClarificationConversationState | None:
-    try:
-        state = await build_conversation_service(session).get_state(user_context, thread_id)
-        return public_conversation_state(state)
-    except LookupError as exc:
-        raise ApiProblem(
-            status_code=404,
-            code="THREAD_NOT_FOUND",
-            message="Conversation thread not found",
-        ) from exc
+    state = await conversations.get_state(user_context, thread_id)
+    return public_conversation_state(state)

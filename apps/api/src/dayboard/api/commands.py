@@ -11,45 +11,34 @@ from dayboard.domain.errors import (
 )
 from dayboard.domain.identity import UserContext
 from fastapi import APIRouter, Depends, Header, Request, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel
 
 from dayboard.api.auth import get_user_context
 from dayboard.api.dependencies import get_command_dispatcher
 from dayboard.api.errors import ApiProblem
 from dayboard.api.rate_limit import limiter
 from dayboard.app.clarifications import ClarificationStateError
-from dayboard.app.command_dispatcher import RedisCommandDispatcher
-from dayboard.app.command_schemas import CommandRequest, CommandRunResponse
-from dayboard.app.commands import CommandService
-from dayboard.composition.commands import build_command_service
+from dayboard.app.command_schemas import CommandRequest
+from dayboard.composition.http import CommandDep
 from dayboard.config import get_settings
-from dayboard.db.session import get_session
 from dayboard.domain.interactions import (
     ClarificationChoiceRequest,
 )
+from dayboard.domain.runs import AgentRunStatus
+from dayboard.integrations.redis_command_dispatcher import RedisCommandDispatcher
 
 IdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", min_length=1, max_length=200)
 ]
 
 
-async def _enqueue_submission(
-    creation: CommandSubmission,
-    user_context: UserContext,
-    service: CommandService,
-    dispatcher: RedisCommandDispatcher,
-) -> CommandRunResponse:
-    if creation.created:
-        try:
-            await dispatcher.enqueue(creation.run_id)
-        except Exception as exc:
-            await service.fail_command_run(user_context, creation.run_id, exc)
-            raise ApiProblem(
-                status_code=503,
-                code="COMMAND_QUEUE_UNAVAILABLE",
-                message="Command queue unavailable",
-                details={"run_id": str(creation.run_id)},
-            ) from exc
+class CommandRunResponse(BaseModel):
+    run_id: str
+    status: AgentRunStatus = AgentRunStatus.queued
+    thread_id: str | None = None
+
+
+def _command_response(creation: CommandSubmission) -> CommandRunResponse:
     return CommandRunResponse(
         run_id=str(creation.run_id),
         status=creation.status,
@@ -69,18 +58,18 @@ router = APIRouter()
 async def create_command_run(
     request: Request,
     body: CommandRequest,
-    session: Annotated[AsyncSession, Depends(get_session)],
+    service: CommandDep,
     user_context: UserContext = Depends(get_user_context),
     dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
-    service = build_command_service(session)
     try:
         creation = await service.create_or_get_command_run(
             user_context,
             body,
             idempotency_key=idempotency_key,
+            enqueue=dispatcher.enqueue,
         )
     except IdempotencyConflictError as exc:
         raise ApiProblem(
@@ -94,7 +83,7 @@ async def create_command_run(
             code="COMMAND_ALREADY_IN_PROGRESS",
             message=str(exc),
         ) from exc
-    return await _enqueue_submission(creation, user_context, service, dispatcher)
+    return _command_response(creation)
 
 
 @router.post(
@@ -107,18 +96,18 @@ async def create_thread_command_run(
     request: Request,
     thread_id: UUID,
     body: CommandRequest,
-    session: Annotated[AsyncSession, Depends(get_session)],
+    service: CommandDep,
     user_context: UserContext = Depends(get_user_context),
     dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
-    service = build_command_service(session)
     try:
         creation = await service.create_or_get_command_run(
             user_context,
             body,
             idempotency_key=idempotency_key,
+            enqueue=dispatcher.enqueue,
             thread_id=thread_id,
         )
     except IdempotencyConflictError as exc:
@@ -133,7 +122,7 @@ async def create_thread_command_run(
             code="COMMAND_ALREADY_IN_PROGRESS",
             message=str(exc),
         ) from exc
-    return await _enqueue_submission(creation, user_context, service, dispatcher)
+    return _command_response(creation)
 
 
 @router.post(
@@ -146,13 +135,12 @@ async def respond_to_clarification(
     request: Request,
     thread_id: UUID,
     body: ClarificationChoiceRequest,
-    session: Annotated[AsyncSession, Depends(get_session)],
+    service: CommandDep,
     user_context: UserContext = Depends(get_user_context),
     dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
-    service = build_command_service(session)
     try:
         creation = await service.create_or_get_clarification_run(
             user_context,
@@ -160,6 +148,7 @@ async def respond_to_clarification(
             state_version=body.state_version,
             option_key=body.option_key,
             idempotency_key=idempotency_key,
+            enqueue=dispatcher.enqueue,
         )
     except (
         ClarificationStateError,
@@ -173,4 +162,4 @@ async def respond_to_clarification(
             message=str(exc),
         ) from exc
 
-    return await _enqueue_submission(creation, user_context, service, dispatcher)
+    return _command_response(creation)

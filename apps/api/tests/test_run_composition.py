@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from north.runtime import MemoryStreamBridge
 
-from dayboard.composition.platform import open_runtime_event_service
+from dayboard.composition.conversation_and_runs import open_runtime_event_service
 from dayboard.composition.runs import build_run_execution_scope
 from dayboard.config import Settings
 from dayboard.domain.identity import UserContext
@@ -21,7 +21,7 @@ async def test_runtime_events_open_a_fresh_transaction_each_time(monkeypatch) ->
         sessions.append(session)
         yield session
 
-    monkeypatch.setattr("dayboard.composition.platform.SessionLocal.begin", begin)
+    monkeypatch.setattr("dayboard.composition.conversation_and_runs.SessionLocal.begin", begin)
     async with open_runtime_event_service() as first:
         async with open_runtime_event_service() as second:
             assert first is not second

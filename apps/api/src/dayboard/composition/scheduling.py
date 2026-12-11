@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dayboard.app.scheduling import SchedulingService
 from dayboard.db.reminder_repositories import ReminderDeliveryRepository
-from dayboard.db.repositories import CalendarEntryRepository, TaskItemRepository
+from dayboard.db.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
 
 
 def build_scheduling_service(session: AsyncSession) -> SchedulingService:

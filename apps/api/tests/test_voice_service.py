@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -25,6 +25,12 @@ class FakeVoiceTranscriptStore:
     def __init__(self, events: list[str]) -> None:
         self.events = events
         self.transcript: VoiceTranscript | None = None
+
+    async def get(self, context: UserContext, transcript_id: UUID) -> VoiceTranscript | None:
+        del context
+        if self.transcript is not None and self.transcript.id == transcript_id:
+            return self.transcript
+        return None
 
     async def create(
         self,
