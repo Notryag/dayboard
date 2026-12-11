@@ -4,21 +4,21 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+import structlog
 from arq import cron
 from arq.connections import RedisSettings
 from arq.worker import func
 from north import CheckpointerConfig, make_checkpointer
 from north.runtime import RedisStreamBridge
-import structlog
 
-from app.composition.reminders import build_reminder_service
-from app.composition.conversation_and_runs import build_conversation_service, build_run_service
-from app.composition.runs import build_run_execution_scope
-from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
-from app.config import get_settings
+from app.core.config import get_settings
+from app.db.session import SessionLocal
+from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
+from app.dependencies.reminders import build_reminder_service
+from app.dependencies.runs import build_run_execution_scope
 from app.domain.identity import UserContext
 from app.repositories.run_repositories import PostgresIdempotencyStore
-from app.db.session import SessionLocal
+from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 
 logger = structlog.get_logger(__name__)
 

@@ -5,11 +5,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
-
 from app.contracts.voice_ports import SpeechTranscriptionResult
-from app.db.models import VoiceTranscriptRow
+from app.domain.identity import UserContext
 from app.domain.voice import VoiceTranscript, VoiceTranscriptStatus
+from app.models.voice import VoiceTranscriptRow
 
 
 def _voice_transcript_from_row(row: VoiceTranscriptRow) -> VoiceTranscript:

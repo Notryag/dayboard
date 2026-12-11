@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.config import Settings
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings
 
 
 def test_model_gateway_and_rate_limit_settings_from_env(monkeypatch) -> None:

@@ -6,19 +6,14 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from app.services.schedule_queries import (
-    CalendarEntryView,
-    SchedulePage,
-    TaskItemView,
-    list_calendar_entries,
-    list_task_items,
-)
-from app.repositories.reminder_repositories import ReminderDeliveryRepository
-from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
 from app.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind
 from app.domain.identity import UserContext
 from app.domain.reminders import CALENDAR_REMINDER_DELIVERY_GRACE, ReminderSourceType
 from app.domain.tasks import TaskItem, TaskItemCreate, TaskItemUpdate, TaskStatus
+from app.repositories.reminder_repositories import ReminderDeliveryRepository
+from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
+from app.schemas.scheduling import CalendarEntryView, SchedulePage, TaskItemView
+from app.services.schedule_queries import list_calendar_entries, list_task_items
 
 
 class CalendarEntryNotFoundError(LookupError):

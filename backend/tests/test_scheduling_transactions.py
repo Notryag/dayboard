@@ -6,13 +6,13 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
-from app.services.scheduling import SchedulingService
-from app.composition.scheduling import build_scheduling_service
-from app.db.models import CalendarEntryRow
-from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
 from app.db.session import SessionLocal
+from app.dependencies.scheduling import build_scheduling_service
 from app.domain.calendar import CalendarEntryCreate, Reminder
+from app.domain.identity import UserContext
+from app.models.scheduling import CalendarEntryRow
+from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
+from app.services.scheduling import SchedulingService
 
 
 class ReminderWriteFailed(RuntimeError):

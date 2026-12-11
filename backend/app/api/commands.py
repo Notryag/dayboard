@@ -3,6 +3,14 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, Header, Request, status
+
+from app.api.errors import ApiProblem
+from app.api.rate_limit import limiter
+from app.core.config import get_settings
+from app.dependencies.auth import get_user_context
+from app.dependencies.common import CommandDep
+from app.dependencies.resources import get_command_dispatcher
 from app.domain.commands import CommandSubmission
 from app.domain.errors import (
     ActiveThreadRunError,
@@ -10,32 +18,13 @@ from app.domain.errors import (
     InteractionConflictError,
 )
 from app.domain.identity import UserContext
-from fastapi import APIRouter, Depends, Header, Request, status
-from pydantic import BaseModel
-
-from app.api.auth import get_user_context
-from app.api.dependencies import get_command_dispatcher
-from app.api.errors import ApiProblem
-from app.api.rate_limit import limiter
-from app.services.clarifications import ClarificationStateError
-from app.contracts.command_schemas import CommandRequest
-from app.composition.http import CommandDep
-from app.config import get_settings
-from app.domain.interactions import (
-    ClarificationChoiceRequest,
-)
-from app.domain.runs import AgentRunStatus
 from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
+from app.schemas.commands import ClarificationChoiceRequest, CommandRequest, CommandRunResponse
+from app.services.clarifications import ClarificationStateError
 
 IdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", min_length=1, max_length=200)
 ]
-
-
-class CommandRunResponse(BaseModel):
-    run_id: str
-    status: AgentRunStatus = AgentRunStatus.queued
-    thread_id: str | None = None
 
 
 def _command_response(creation: CommandSubmission) -> CommandRunResponse:

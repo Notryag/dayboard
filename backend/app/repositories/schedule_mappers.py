@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from app.db.models import CalendarEntryRow, TaskItemRow
 from app.domain.calendar import CalendarEntry, CalendarTimingKind, Reminder
 from app.domain.tasks import TaskItem, TaskStatus
+from app.models.scheduling import CalendarEntryRow, TaskItemRow
 
 
 def calendar_entry_from_row(row: CalendarEntryRow) -> CalendarEntry:

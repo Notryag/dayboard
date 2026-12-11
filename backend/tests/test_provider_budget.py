@@ -12,7 +12,7 @@ from north.runtime import MemoryStreamBridge
 from app.agent.budget import ProviderBudgetExceeded, ProviderBudgetGuard, estimate_prompt_tokens
 from app.agent.run_execution import DayboardRunExecutionDriver
 from app.agent.run_result_projection import safe_error_message
-from app.config import Settings
+from app.core.config import Settings
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunStatus
 

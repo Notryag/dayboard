@@ -32,7 +32,7 @@ flowchart TD
     Transport -->|HTTP / SSE| API[app.api]
     Transport -->|queue / cron| Workers[app.workers]
     Transport -->|no| Wiring
-    Wiring -->|yes| Composition[app.composition]
+    Wiring -->|yes| Composition[app.dependencies]
     Wiring -->|no| Browser
     Browser -->|yes| Web[frontend/src/features]
     Browser -->|no| Reconsider[Recheck the ownership question]
@@ -47,8 +47,11 @@ flowchart TD
 | Prompt、模型可见 schema、工具绑定、运行时投影 | `app.agent` | 应用服务、领域实体 |
 | Serialized scheduling tool operation | `app.tools` 和 `app.agent.tools` | North、API routes |
 | SQL 查询、锁、row mapping | `app.repositories` | services、domain |
-| ORM 模型、数据库 Session、事务适配器 | `app.db` | services、domain |
-| Services 和 adapters 的具体构造 | HTTP 请求依赖放在 `app.composition.http`，Worker 继续使用对应的组装入口 | 应用服务和领域模型 |
+| ORM 模型 | `app.models` | services、domain |
+| 数据库 Session、事务适配器 | `app.db` | services、domain |
+| HTTP 请求、响应和公开展示结构 | `app.schemas` | ORM models、repositories |
+| 配置和公共认证原语 | `app.core` | 业务逻辑、HTTP routes |
+| Services 和 adapters 的具体构造 | HTTP 请求依赖放在 `app.dependencies.common`，Worker 继续使用对应的组装入口 | 应用服务和领域模型 |
 | HTTP、auth、request validation、SSE framing | `app.api` | 长时间运行的 Agent execution |
 | Queue 或 cron entry point | `app.workers` | business rules、provider clients |
 | ASR、email 或其他 external provider adapter | `app.integrations` | product policy |
@@ -62,17 +65,20 @@ flowchart TD
 
 ```text
 api / workers / serialized tool boundaries
-  -> composition
-  -> services + repositories + app + agent + db + integrations
+  -> dependencies
+  -> services + repositories + contracts + agent + db + integrations
 
 agent Run driver
   -> North + Dayboard services + app/domain contracts
 
 services
-  -> repositories + app contracts + domain
+  -> repositories + schemas + contracts + domain
 
-repositories / db / integrations
-  -> app contracts + domain records
+repositories
+  -> models + contracts + domain records
+
+db / integrations
+  -> models or contracts where required
 
 domain
   -> standard library and framework-free value types
@@ -113,7 +119,7 @@ domain
 ### 数据库适配器
 
 - **用途：** `repositories/` 负责 SQL、数据读取与写入、行锁和 row mapping。
-- **基础设施：** `db/` 负责 ORM 模型、会话和事务适配器。
+- **基础设施：** `models/` 存放 ORM 模型，`db/` 负责会话和事务适配器。
 - **负责：** ORM rows，以及 rows 与 framework-neutral records 之间的转换。
 - **公共契约：** 供 Service 调用的 Repository，以及事务和结算接口的数据库实现。
 - **允许的依赖：** domain/core records 和 declared ports。
@@ -125,7 +131,7 @@ domain
 
 - **用途：** 从 settings 和 concrete adapters 构造完整的 API 与 Worker scopes。
 - **负责：** 仅 dependency wiring。
-- **公共契约：** `composition/http.py` 统一组装 Router 所需的请求级 Service，Worker 使用对应功能的组装入口。
+- **公共契约：** `dependencies/common.py` 统一组装 Router 所需的请求级 Service，Worker 使用对应功能的组装入口。
 - **允许的依赖：** 构造所需的所有 concrete outer implementations。
 - **禁止的依赖：** product decisions 或重复 workflows。
 - **事务所有者：** 普通 HTTP 写操作在写依赖退出时提交，异常时回滚。需要在用例过程中提交的流程由 Service 或 Repository 控制。
@@ -133,11 +139,11 @@ domain
 
 ### API 与 Worker
 
-- **代码入口：** `api/routes.py` 只组合路由；`health`、`reminders`、`scheduling`、`conversations`、`commands`、`runs` 和 `voice` 模块分别拥有对应 HTTP 契约。进程级 FastAPI 依赖位于 `api/dependencies.py`，请求级 Service 依赖位于 `composition/http.py`。命令入队由 `CommandService` 编排。
+- **代码入口：** `api/router.py` 汇总所有路由；`health`、`reminders`、`scheduling`、`conversations`、`commands`、`runs` 和 `voice` 模块分别拥有对应 HTTP 契约。进程级资源依赖位于 `dependencies/resources.py`，用户上下文依赖位于 `dependencies/auth.py`，请求级 Service 依赖位于 `dependencies/common.py`。命令入队由 `CommandService` 编排。
 - **用途：** API 负责 HTTP/auth/SSE boundaries；Worker 负责 queued 和 cron entry points。
 - **负责：** Router 拥有参数校验、可信上下文注入、HTTP 响应和 SSE 编码。Worker 拥有任务恢复与任务级资源。
 - **允许的依赖：** application services 和 composition scopes。
-- **禁止的依赖：** Router 不导入 SQLAlchemy、`app.repositories` 或 `app.db`。业务规则由 Service 执行，模型执行由 Worker 启动。
+- **禁止的依赖：** Router 不导入 SQLAlchemy、`app.models`、`app.repositories` 或 `app.db`。业务规则由 Service 执行，模型执行由 Worker 启动。
 - **不变量：** queue payloads 只携带 `run_id`；Worker 从 PostgreSQL 恢复 identity 和 input。
 
 ### 集成
@@ -183,7 +189,7 @@ domain
 
 不要用未版本化的 `dict[str, Any]` public protocol 替换其中任何一项。不要让 RuntimeJournal extensions 成为 browser message protocol，也不要通过查询当前 schedule rows 来重建历史 cards。
 
-REST 调度查询与 Agent 工件共用 `services/schedule_queries.py` 的 `CalendarEntryView` / `TaskItemView` 投影。模型可见的本地时间简短回执仍由 Agent 工具单独构造，不使用完整展示对象代替。
+REST 调度查询与 Agent 工件共用 `schemas/scheduling.py` 的 `CalendarEntryView` / `TaskItemView` 投影。模型可见的本地时间简短回执仍由 Agent 工具单独构造，不使用完整展示对象代替。
 
 ## 文档维护
 

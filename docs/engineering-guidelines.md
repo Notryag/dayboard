@@ -113,6 +113,10 @@ backend/app/
   api/
   services/
   repositories/
+  models/
+  schemas/
+  core/
+  dependencies/
   contracts/
   agent/
   domain/
@@ -124,14 +128,18 @@ backend/app/
 
 职责：
 
-- `api`：HTTP 路由、SSE 路由、请求和响应 schema
+- `api`：HTTP 与 SSE 路由
 - `services`：业务用例、查询和编排
 - `repositories`：SQL 查询、持久化操作和 row mapping
 - `contracts`：共享应用契约、运行时接口和展示模型
 - `agent`：`north` 集成、提示词、Agent 构建
 - `domain`：业务模型、策略、校验
 - `tools`：面向 Agent 的轻量适配器
-- `db`：SQLAlchemy 模型、会话和事务适配器
+- `models`：SQLAlchemy ORM 模型
+- `schemas`：HTTP 请求、响应和公开展示结构
+- `core`：应用配置和公共认证原语
+- `dependencies`：HTTP 和 Worker 依赖组装
+- `db`：数据库会话和事务适配器
 - `workers`：后台作业
 - `integrations`：ASR、对象存储、外部 API
 
@@ -141,11 +149,11 @@ backend/app/
 api/workers --------> services
 agent/tools --------> services + app + domain + North
 services -----------> repositories + contracts + domain
-repositories -------> db models + contracts + domain
+repositories -------> models + contracts + domain
 db/integrations ----> declared ports + domain
 ```
 
-箭头从消费者指向它导入的内容。`domain` 不得导入 `app`、`api`、`db`、`workers`、Agent 工具、FastAPI、SQLAlchemy 或 North。应用用例可以直接依赖 Repository 类型。由 composition 负责用同一个数据库会话构造相关 Repository，再注入 Service。应用层的接口用于外部提供商、执行驱动和跨仓储事务等边界。架构检查限制 API 对数据库层的依赖，并限制应用层直接导入 ORM 模型或数据库 Session。
+箭头从消费者指向它导入的内容。`domain` 不得导入 `app`、`api`、`db`、`workers`、Agent 工具、FastAPI、SQLAlchemy 或 North。应用用例可以直接依赖 Repository 类型。由 `dependencies` 负责用同一个数据库会话构造相关 Repository，再注入 Service。应用层的接口用于外部提供商、执行驱动和跨仓储事务等边界。架构检查限制 API 对数据库层的依赖，并限制应用层直接导入 ORM 模型或数据库 Session。
 
 避免：
 

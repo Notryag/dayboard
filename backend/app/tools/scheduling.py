@@ -7,14 +7,14 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.composition.scheduling import build_scheduling_service
-from app.domain.identity import UserContext
+from app.dependencies.scheduling import build_scheduling_service
 from app.domain.calendar import (
     CalendarEntry,
     CalendarEntryCreate,
     CalendarTimingKind,
     Reminder,
 )
+from app.domain.identity import UserContext
 from app.domain.tasks import TaskItem, TaskItemCreate, TaskItemUpdate, TaskStatus
 
 

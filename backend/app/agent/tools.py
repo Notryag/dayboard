@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from app.services.schedule_queries import CalendarEntryView, TaskItemView
-
-from datetime import date, datetime, time, timedelta
 import asyncio
+from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from typing import Annotated, Any
 from uuid import UUID
@@ -13,14 +11,15 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.clarification_candidates import RunClarificationCandidates
+from app.contracts.run_unit_of_work import RunUnitOfWork
+from app.domain.calendar import Reminder
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRunStatus
-from app.contracts.run_unit_of_work import RunUnitOfWork
-from app.services.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
-from app.contracts.conversation_presentations import ScheduleResultPart
-from app.agent.clarification_candidates import RunClarificationCandidates
-from app.domain.calendar import Reminder
 from app.domain.tasks import TaskStatus
+from app.schemas.conversations import ScheduleResultPart
+from app.schemas.scheduling import CalendarEntryView, TaskItemView
+from app.services.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
 from app.timezones import resolve_local_datetime
 from app.tools import (
     CancelCalendarEntryInput,
@@ -38,7 +37,6 @@ from app.tools import (
     search_task_items,
     update_task_item,
 )
-
 
 LocalMinute = Annotated[
     str,

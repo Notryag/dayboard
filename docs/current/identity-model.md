@@ -32,7 +32,7 @@ session Bearer token or Eval bearer identity
 
 请求中间件只负责请求 ID 和结构化日志清理。它不会从调用方提供的 header 推断授权，用户范围也不会隐藏在全局 ORM 过滤器中。
 
-`api/auth.py` 负责解析 Bearer 请求和构造 HTTP 响应。`services/auth_service.py` 校验凭据、签发 token 并解析认证身份。`repositories/auth_repository.py` 负责认证 SQL、行锁，以及账户和会话的原子写入。普通注册和登录返回 `access_token`，Web 用 `localStorage` 保存 token，并通过 `Authorization` header 发送普通请求和 SSE 请求。PostgreSQL 只保存 token 摘要，退出登录撤销当前会话，密码重置撤销该账号的会话。浏览器在退出、密码重置成功或当前会话收到 401 后清除 token。
+`dependencies/auth.py` 解析 Bearer 凭据并注入用户上下文。`api/auth.py` 构造 HTTP 响应。`services/auth_service.py` 校验凭据、签发 token 并解析认证身份。`repositories/auth_repository.py` 负责认证 SQL、行锁，以及账户和会话的原子写入。普通注册和登录返回 `access_token`，Web 用 `localStorage` 保存 token，并通过 `Authorization` header 发送普通请求和 SSE 请求。PostgreSQL 只保存 token 摘要，退出登录撤销当前会话，密码重置撤销该账号的会话。浏览器在退出、密码重置成功或当前会话收到 401 后清除 token。
 
 Worker 保留一条单独且明确的恢复路径：
 

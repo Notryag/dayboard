@@ -1,18 +1,17 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 from threading import Lock
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import messages_to_dict
-from north import normalize_token_usage
-
 from limits import parse
 from limits.storage import MemoryStorage, storage_from_string
 from limits.strategies import FixedWindowRateLimiter
+from north import normalize_token_usage
 
-from app.config import Settings, get_settings
+from app.core.config import Settings, get_settings
 from app.domain.identity import UserContext
 
 

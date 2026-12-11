@@ -1,24 +1,24 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime, timedelta
 import json
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 from langchain_core.messages import ToolMessage
 from langchain_core.messages.utils import count_tokens_approximately
+from north import ClarificationRequest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import build_scheduling_tools
-from app.agent.tools import AgentCreateCalendarEntryInput
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.run_result_projection import extract_clarification_payload
-from north import ClarificationRequest
-from app.db.models import CalendarEntryRow, TaskItemRow
+from app.agent.tools import AgentCreateCalendarEntryInput
 from app.domain.identity import UserContext
+from app.models.scheduling import CalendarEntryRow, TaskItemRow
 from app.tools import (
     SearchCalendarEntriesInput,
     SearchTaskItemsInput,

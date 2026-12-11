@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from importlib.util import resolve_name
 from pathlib import Path
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DAYBOARD_ROOT = REPOSITORY_ROOT / "backend" / "app"
 
@@ -22,13 +21,13 @@ FRAMEWORK_IMPORTS = (
 DAYBOARD_OUTER_LAYERS = (
     "app.agent",
     "app.api",
-    "app.composition",
+    "app.dependencies",
     "app.integrations",
     "app.tools",
     "app.workers",
 )
 APPLICATION_FORBIDDEN_IMPORTS = (
-    "app.db.models",
+    "app.models",
     "app.db.session",
     *DAYBOARD_OUTER_LAYERS,
     *FRAMEWORK_IMPORTS,
@@ -55,7 +54,7 @@ RULES = (
     LayerRule(
         name="app.api",
         source_root=DAYBOARD_ROOT / "api",
-        forbidden_import_prefixes=("app.db", "app.repositories", "sqlalchemy"),
+        forbidden_import_prefixes=("app.db", "app.models", "app.repositories", "sqlalchemy"),
     ),
     LayerRule(
         name="app.domain",
@@ -63,7 +62,9 @@ RULES = (
         forbidden_import_prefixes=(
             "app.contracts",
             "app.db",
+            "app.models",
             "app.repositories",
+            "app.schemas",
             "app.services",
             *DAYBOARD_OUTER_LAYERS,
             *FRAMEWORK_IMPORTS,
@@ -80,11 +81,24 @@ RULES = (
         forbidden_import_prefixes=APPLICATION_FORBIDDEN_IMPORTS,
     ),
     LayerRule(
+        name="app.schemas",
+        source_root=DAYBOARD_ROOT / "schemas",
+        forbidden_import_prefixes=(
+            "app.contracts",
+            "app.db",
+            "app.models",
+            "app.repositories",
+            "app.services",
+            *DAYBOARD_OUTER_LAYERS,
+            *FRAMEWORK_IMPORTS,
+        ),
+    ),
+    LayerRule(
         name="app.repositories",
         source_root=DAYBOARD_ROOT / "repositories",
         forbidden_import_prefixes=(
             "app.api",
-            "app.composition",
+            "app.dependencies",
             "app.services",
             "fastapi",
         ),
@@ -94,10 +108,11 @@ RULES = (
         source_root=DAYBOARD_ROOT / "agent",
         forbidden_import_prefixes=(
             "app.api",
-            "app.composition",
+            "app.dependencies",
             "app.db",
+            "app.models",
             "app.repositories",
-            "app.config",
+            "app.core.config",
             "fastapi",
             "sqlalchemy",
         ),

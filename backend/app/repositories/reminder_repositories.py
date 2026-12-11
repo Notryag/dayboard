@@ -8,8 +8,6 @@ from sqlalchemy import or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.identity import UserContext
-
-from app.db.models import CalendarEntryRow, ReminderDeliveryRow, TaskItemRow
 from app.domain.reminders import (
     ReminderDelivery,
     ReminderDeliveryStatus,
@@ -17,6 +15,8 @@ from app.domain.reminders import (
     ReminderSourceStatus,
     ReminderSourceType,
 )
+from app.models.reminders import ReminderDeliveryRow
+from app.models.scheduling import CalendarEntryRow, TaskItemRow
 
 
 def reminder_delivery_from_row(row: ReminderDeliveryRow) -> ReminderDelivery:

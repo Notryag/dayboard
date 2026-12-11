@@ -1,19 +1,20 @@
-from datetime import UTC, datetime, timedelta
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, select, update
 
 from app.agent.tools import build_scheduling_tools
 from app.contracts.conversation_presentations import dayboard_presentation_parts
-from app.services.run_receipts import load_run_receipts, RECEIPT_EVENT
-from app.services.run_recovery import recover_stale_running_runs
-from app.services.command_submission_service import CommandSubmissionService
-from app.composition.conversation_and_runs import build_conversation_service, build_run_service
 from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
-from app.repositories.run_repositories import AgentRunEventRepository
-from app.db.models import AgentRunEventRow, AgentRunRow, TaskItemRow
 from app.db.session import SessionLocal
+from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
+from app.models.runs import AgentRunEventRow, AgentRunRow
+from app.models.scheduling import TaskItemRow
+from app.repositories.run_repositories import AgentRunEventRepository
+from app.services.command_submission_service import CommandSubmissionService
+from app.services.run_receipts import RECEIPT_EVENT, load_run_receipts
+from app.services.run_recovery import recover_stale_running_runs
 
 
 async def running_tools(session, context):
@@ -102,8 +103,9 @@ async def test_model_failure_retains_committed_card_without_a_stream_event(
 ):
     from fake_runtime import fake_executor_factory
     from north.runtime import MemoryStreamBridge
-    from app.composition.runs import build_run_execution_scope
-    from app.config import Settings
+
+    from app.core.config import Settings
+    from app.dependencies.runs import build_run_execution_scope
 
     scope = None
     created = None

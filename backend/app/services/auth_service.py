@@ -1,22 +1,19 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
 import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from pwdlib import PasswordHash
 import structlog
 
-from app.services.account_recovery import token_digest
-from app.config import Settings
-from app.repositories.auth_repository import AuthRepository
+from app.core.config import Settings
+from app.core.security import password_hasher, token_digest
 from app.domain.errors import IdentifierAlreadyRegisteredError
 from app.domain.identity import AccountIdentity
-
+from app.repositories.auth_repository import AuthRepository
 
 logger = structlog.get_logger(__name__)
-password_hasher = PasswordHash.recommended()
 _dummy_password_hash = password_hasher.hash("dayboard-invalid-password-placeholder")
 _SESSION_TOKEN_PREFIX = "dbs_"
 

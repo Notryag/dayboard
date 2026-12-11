@@ -5,19 +5,19 @@ from collections.abc import AsyncIterator
 from uuid import UUID
 
 import structlog
-from app.domain.identity import UserContext
-from app.domain.runs import AgentRun, AgentRunEvent
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
 from north import RuntimeStreamEvent
 from north.runtime import END_SENTINEL, HEARTBEAT_SENTINEL, REPLAY_GAP_EVENT, StreamBridge
 
 from app.agent.presentation import project_runtime_stream_event
-from app.api.auth import get_user_context
-from app.api.dependencies import get_command_dispatcher, get_stream_bridge
-from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
-from app.composition.http import RunDep, RunLifecycleDep
+from app.dependencies.auth import get_user_context
+from app.dependencies.common import RunDep, RunLifecycleDep
+from app.dependencies.resources import get_command_dispatcher, get_stream_bridge
 from app.domain.errors import RunNotFoundError
+from app.domain.identity import UserContext
+from app.domain.runs import AgentRun, AgentRunEvent
+from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)

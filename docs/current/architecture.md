@@ -89,16 +89,19 @@ flowchart TD
     API[app.api]
     Workers[app.workers]
     ToolBoundary[app.agent tools / app.tools]
-    Composition[app.composition]
+    Composition[app.dependencies]
     AgentDriver[Dayboard Run driver]
     App[app.contracts]
     Services[app.services]
     Repositories[app.repositories]
     Domain[app.domain]
+    Schemas[app.schemas]
+    Models[app.models]
     DB[app.db]
     Integrations[app.integrations]
     North[North]
 
+    API --> Schemas
     API --> Services
     API --> App
     API --> Composition
@@ -117,8 +120,10 @@ flowchart TD
     AgentDriver --> North
     Services --> App
     Services --> Domain
+    Services --> Schemas
     Services --> Repositories
-    Repositories --> DB
+    Repositories --> Models
+    DB --> Models
     Repositories --> Domain
     App --> Domain
     DB --> Domain
@@ -133,28 +138,31 @@ flowchart TD
 Dayboard API package 按职责拆分：
 
 ```text
-app.api           HTTP, SSE, request and response schemas
-app.contracts           shared application contracts and presentation models
+app.api            HTTP and SSE routes
+app.schemas        public request, response, and presentation schemas
+app.contracts      shared application contracts and presentation conversion
 app.services      product use cases and business workflows
 app.repositories  SQL queries, row mappings, and persistence operations
-app.composition   dependency wiring for HTTP and workers
+app.dependencies   dependency wiring for HTTP and workers
 app.agent         prompt, North assembly, Run driver, and result projection
 app.domain        product models and deterministic validation
 app.tools         thin Agent-facing adapters
-app.db            SQLAlchemy models, sessions, and transaction adapters
+app.models         SQLAlchemy ORM models grouped by feature
+app.db             sessions and transaction adapters
+app.core           configuration and shared security primitives
 app.workers       arq Run and reminder jobs
 app.integrations  ASR and external provider adapters
 ```
 
-HTTP 功能沿 `api` → `services` → `repositories` 调用。Router 负责解析请求、调用 Service 和映射 HTTP 响应。Service 负责业务规则与操作顺序，调用组装层注入的具体 Repository。Repository 负责 SQL、ORM、用户范围查询、行锁与约束。`composition/http.py` 通过 `Depends` 组装请求级 Service，并为普通写入口在发送响应前提交或在失败时回滚。只读入口使用独立的读依赖。
+HTTP 功能沿 `api` → `services` → `repositories` 调用。Router 负责解析请求、调用 Service 和映射 HTTP 响应。Service 负责业务规则与操作顺序，调用组装层注入的具体 Repository。Repository 负责 SQL、ORM 映射、用户范围查询和行锁。ORM 模型放在 `models/`，HTTP 数据结构放在 `schemas/`。`dependencies/common.py` 通过 `Depends` 组装请求级 Service，并为普通写入口在发送响应前提交或在失败时回滚。只读入口使用独立的读依赖。
 
 可信 `UserContext` 从普通 Bearer 会话或专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
 
-Dayboard 的组合根为会话、Run 和幂等服务注入各自使用的 store。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 提交同一事务中的写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`app.composition.commands` 组装命令服务，`app.composition.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
+Dayboard 的组合根为会话、Run 和幂等服务注入各自使用的 store。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 提交同一事务中的写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`app.dependencies.commands` 组装命令服务，`app.dependencies.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
 
 日历和任务的查询由 `SchedulingService` 校验查询范围并分页。调度写入和 Reminder Outbox 共用一个事务，HTTP 请求的写依赖统一提交。Agent 工具在业务数据、回执和展示卡片全部写入后提交，失败时回滚整个事务。SQLAlchemy row mapping 位于 `app.repositories`。
 
-Reminder inbox 和 delivery processing 通过各自的 Repository 接收 domain snapshots。`app.composition` 将两个 repository 绑定到同一个 SQLAlchemy session。HTTP 写入口使用请求级提交依赖，Worker 使用 `SessionLocal.begin()`。Due processing 首先读取 candidate deliveries，按稳定顺序锁定 user-scoped source rows，然后才 claim 仍然到期的 Reminder rows。这与 Scheduling 的 source-then-delivery lock order 一致，使并发 rescheduling 具备线性化语义，而不会把旧 reminder 与尚未提交的新 source 混在一起。Source checking 以及向 `delivered`、`expired` 或 `cancelled` 的 transitions 在一个短 database transaction 中完成。跨越外部 notification provider 时不会持有 transaction；未来的 Web Push adapter 必须在网络投递前 commit claim，并在第二个 transaction 中完成结果。仅属于 queue 的 states 不会暴露为 inbox entries。
+Reminder inbox 和 delivery processing 通过各自的 Repository 接收 domain snapshots。`app.dependencies` 将两个 repository 绑定到同一个 SQLAlchemy session。HTTP 写入口使用请求级提交依赖，Worker 使用 `SessionLocal.begin()`。Due processing 首先读取 candidate deliveries，按稳定顺序锁定 user-scoped source rows，然后才 claim 仍然到期的 Reminder rows。这与 Scheduling 的 source-then-delivery lock order 一致，使并发 rescheduling 具备线性化语义，而不会把旧 reminder 与尚未提交的新 source 混在一起。Source checking 以及向 `delivered`、`expired` 或 `cancelled` 的 transitions 在一个短 database transaction 中完成。跨越外部 notification provider 时不会持有 transaction；未来的 Web Push adapter 必须在网络投递前 commit claim，并在第二个 transaction 中完成结果。仅属于 queue 的 states 不会暴露为 inbox entries。
 
 语音路由处理上传并调用 `VoiceTranscriptionService`。服务通过注入的音频探测器检查时长。服务先写入 `processing`，调用 ASR 后再写入 `completed` 或 `failed`。Repository 在该会话上为每步操作开启短事务，等待 ASR 期间释放数据库连接。终态更新只锁定属于当前用户且仍处于 `processing` 的记录。Repository 返回领域对象，ORM 行和 provider request metadata 留在 `app.db`。
 

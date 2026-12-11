@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from app.config import get_settings
-from app.db.models import Base
+from alembic import context
+from app.core.config import get_settings
 from app.db.schema_ownership import include_dayboard_schema_name
+from app.models import Base
 
 config = context.config
 

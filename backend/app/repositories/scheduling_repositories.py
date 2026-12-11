@@ -7,11 +7,11 @@ from uuid import UUID
 from sqlalchemy import DateTime, and_, cast, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
-from app.db.models import CalendarEntryRow, TaskItemRow
-from app.repositories.schedule_mappers import calendar_entry_from_row, task_item_from_row
 from app.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind
+from app.domain.identity import UserContext
 from app.domain.tasks import TaskItem, TaskItemCreate, TaskItemUpdate, TaskStatus
+from app.models.scheduling import CalendarEntryRow, TaskItemRow
+from app.repositories.schedule_mappers import calendar_entry_from_row, task_item_from_row
 
 
 class CalendarEntryRepository:

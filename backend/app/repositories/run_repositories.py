@@ -9,19 +9,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.conversations import ConversationRole
+from app.domain.errors import ActiveThreadRunError
+from app.domain.events import EventExtensionEnvelope
 from app.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from app.domain.identity import UserContext
-from app.domain.errors import ActiveThreadRunError
-from app.domain.conversations import ConversationRole
-from app.domain.events import EventExtensionEnvelope
 from app.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
-from app.db.models import (
-    AgentRunEventRow,
-    AgentRunRow,
-    ConversationThreadRow,
-    IdempotencyKeyRow,
-)
-
+from app.models.conversations import ConversationThreadRow
+from app.models.runs import AgentRunEventRow, AgentRunRow, IdempotencyKeyRow
 
 ACTIVE_THREAD_RUN_CONSTRAINT = "uq_agent_runs_active_thread"
 

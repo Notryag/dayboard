@@ -8,17 +8,17 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.account_recovery import AccountRecoveryService, token_digest
-from app.repositories.account_recovery_repository import AccountRecoveryRepository
-from app.repositories.auth_repository import AuthRepository
-from app.db.models import (
+from app.db.session import SessionLocal
+from app.models.identity import (
     PasswordResetTokenRow,
     UserCredentialRow,
     UserProfileRow,
     UserRow,
     UserSessionRow,
 )
-from app.db.session import SessionLocal
+from app.repositories.account_recovery_repository import AccountRecoveryRepository
+from app.repositories.auth_repository import AuthRepository
+from app.services.account_recovery import AccountRecoveryService, token_digest
 
 
 class FastPasswordHasher:

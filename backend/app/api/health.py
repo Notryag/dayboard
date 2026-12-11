@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from app.api.dependencies import get_command_dispatcher
+
+from app.dependencies.common import DatabasePingDep
+from app.dependencies.resources import get_command_dispatcher
 from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
 from app.services.health import check_health
-from app.composition.http import DatabasePingDep
 
 router = APIRouter()
 

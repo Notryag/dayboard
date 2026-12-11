@@ -52,7 +52,8 @@ Until product validation is complete and this section is explicitly removed:
 6. Prefer removing proven parameter-only forwarding over renaming or reorganizing layers. Preserve
    transaction, idempotency, concurrency, authorization, event-ordering, and protocol boundaries.
 
-The existing backend shape is sufficient: `api`, `services`, `repositories`, `workers`, `composition`,
+The existing backend shape is sufficient: `api`, `schemas`, `services`, `repositories`, `models`,
+`core`, `workers`, `dependencies`,
 `contracts`, `domain`, `db`, `agent`, `integrations`, and North. Do not introduce speculative layers such as
 `application_kernel`, `workflow_engine`, `execution_context`, `domain_runtime`, or
 `platform_common`.

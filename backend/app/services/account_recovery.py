@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from hashlib import sha256
-import secrets
 from urllib.parse import quote
 from uuid import UUID
 
@@ -16,14 +15,10 @@ from app.contracts.account_recovery_ports import (
     PasswordHasher,
     PasswordResetMailer,
 )
+from app.core.security import token_digest
 from app.repositories.account_recovery_repository import AccountRecoveryRepository
 
-
 logger = structlog.get_logger(__name__)
-
-
-def token_digest(token: str) -> str:
-    return sha256(token.encode("utf-8")).hexdigest()
 
 
 def utc_now() -> datetime:

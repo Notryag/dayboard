@@ -8,11 +8,11 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.composition.scheduling import build_scheduling_service
+from app.dependencies.scheduling import build_scheduling_service
 from app.domain.identity import UserContext
 from app.tools import (
-    CancelCalendarEntryInput,
     CalendarEntryChangedError,
+    CancelCalendarEntryInput,
     CreateCalendarEntryInput,
     CreateTaskItemInput,
     RescheduleCalendarEntryInput,
@@ -20,8 +20,8 @@ from app.tools import (
     SearchTaskItemsInput,
     TaskItemChangedError,
     UpdateTaskItemInput,
-    create_calendar_entry,
     cancel_calendar_entry,
+    create_calendar_entry,
     create_task_item,
     reschedule_calendar_entry,
     search_calendar_entries,

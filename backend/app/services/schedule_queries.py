@@ -2,18 +2,16 @@ from __future__ import annotations
 
 import base64
 import binascii
-from datetime import UTC, date, datetime, time, timedelta
 import json
-from typing import Generic, Literal, TypeVar
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel
-
-from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
-from app.domain.calendar import CalendarEntry, CalendarTimingKind, Reminder
 from app.domain.identity import UserContext
-from app.domain.tasks import TaskItem, TaskStatus
+from app.domain.tasks import TaskStatus
+from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
+from app.schemas.scheduling import CalendarEntryView, SchedulePage, TaskItemView
 from app.timezones import resolve_local_date_window
 
 
@@ -36,63 +34,6 @@ def _validate_aware_range(
             raise InvalidScheduleRange(f"{name} must include a timezone offset")
     if start is not None and end is not None and start >= end:
         raise InvalidScheduleRange(f"{start_name} must be before {end_name}")
-
-
-class CalendarEntryView(BaseModel):
-    id: UUID
-    row_version: int
-    title: str
-    timing_kind: CalendarTimingKind
-    scheduled_date: date | None
-    start_time: datetime | None
-    end_time: datetime | None
-    timezone: str
-    participants: list[str]
-    reminder: Reminder | None
-    status: Literal["scheduled", "completed", "cancelled"]
-    created_by_run_id: UUID | None
-    created_at: datetime
-    updated_at: datetime
-
-    @classmethod
-    def from_domain(cls, entry: CalendarEntry) -> CalendarEntryView:
-        return cls.model_validate(
-            {
-                **entry.model_dump(),
-                "status": (
-                    "cancelled"
-                    if entry.cancelled_at is not None
-                    else "completed"
-                    if entry.completed_at is not None
-                    else "scheduled"
-                ),
-            }
-        )
-
-
-class TaskItemView(BaseModel):
-    id: UUID
-    row_version: int
-    title: str
-    due_at: datetime | None
-    timezone: str
-    reminder: Reminder | None
-    status: TaskStatus
-    created_by_run_id: UUID | None
-    created_at: datetime
-    updated_at: datetime
-
-    @classmethod
-    def from_domain(cls, task: TaskItem) -> TaskItemView:
-        return cls.model_validate(task, from_attributes=True)
-
-
-ItemT = TypeVar("ItemT")
-
-
-class SchedulePage(BaseModel, Generic[ItemT]):
-    items: list[ItemT]
-    next_cursor: str | None = None
 
 
 def _encode_cursor(payload: dict[str, str | bool | None]) -> str:

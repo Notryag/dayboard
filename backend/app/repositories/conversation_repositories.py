@@ -7,17 +7,14 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
 from app.domain.conversations import (
     ConversationState,
     ConversationThread,
     ConversationThreadStatus,
 )
+from app.domain.identity import UserContext
 from app.domain.pending_interaction import PendingInteraction
-from app.db.models import (
-    ConversationStateRow,
-    ConversationThreadRow,
-)
+from app.models.conversations import ConversationStateRow, ConversationThreadRow
 
 
 def conversation_thread_from_row(row: ConversationThreadRow) -> ConversationThread:

@@ -5,17 +5,18 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import Integer, String, bindparam, select
-from sqlalchemy.dialects.postgresql import JSONB, UUID as PostgresUUID, insert
+from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
 from app.contracts.provider_usage_ports import (
     ProviderUsageAggregate,
     ProviderUsageCall,
     ProviderUsageRunNotFound,
     ProviderUsageSettlement,
 )
-from app.db.models import AgentRunRow, ProviderUsageRecordRow
+from app.domain.identity import UserContext
+from app.models.runs import AgentRunRow, ProviderUsageRecordRow
 
 
 def _serialize_calls(calls: tuple[ProviderUsageCall, ...]) -> dict[str, Any]:

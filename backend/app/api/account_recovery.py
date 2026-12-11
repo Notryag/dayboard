@@ -1,36 +1,23 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
-from pydantic import BaseModel, EmailStr, Field
 import structlog
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 
 from app.api.errors import ApiProblem
 from app.api.rate_limit import limiter
-from app.services.account_recovery import deliver_password_reset
 from app.contracts.account_recovery_ports import PasswordResetMailer
-from app.composition.http import AccountRecoveryDep, get_password_reset_mailer
-from app.config import Settings, get_settings
-
+from app.core.config import Settings, get_settings
+from app.dependencies.common import AccountRecoveryDep, get_password_reset_mailer
+from app.schemas.account_recovery import (
+    AuthCapabilitiesResponse,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
+    PasswordResetRequestResponse,
+)
+from app.services.account_recovery import deliver_password_reset
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 logger = structlog.get_logger(__name__)
-
-
-class PasswordResetRequest(BaseModel):
-    email: EmailStr
-
-
-class PasswordResetConfirmRequest(BaseModel):
-    token: str = Field(min_length=32, max_length=512)
-    password: str = Field(min_length=10, max_length=128)
-
-
-class PasswordResetRequestResponse(BaseModel):
-    message: str
-
-
-class AuthCapabilitiesResponse(BaseModel):
-    password_reset_available: bool
 
 
 @router.get("/capabilities", response_model=AuthCapabilitiesResponse)

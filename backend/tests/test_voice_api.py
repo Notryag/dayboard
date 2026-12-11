@@ -5,11 +5,15 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.voice_ports import SpeechTranscriptionResult, TranscriptionError
-from app.api.voice import get_speech_provider
-from app.config import Settings, get_settings
-from app.db.models import VoiceTranscriptRow
-from app.contracts.voice_ports import AudioMetadata, InvalidAudioError
+from app.contracts.voice_ports import (
+    AudioMetadata,
+    InvalidAudioError,
+    SpeechTranscriptionResult,
+    TranscriptionError,
+)
+from app.core.config import Settings, get_settings
+from app.dependencies.resources import get_speech_provider
+from app.models.voice import VoiceTranscriptRow
 
 
 class FixedAudioProbe:

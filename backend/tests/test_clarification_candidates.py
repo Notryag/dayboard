@@ -1,19 +1,19 @@
-from uuid import uuid4
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
+from langchain_core.messages import ToolMessage
 from north import ClarificationRequest
 from north.agents.middlewares.clarification import ClarificationMiddleware
-from langchain_core.messages import ToolMessage
-from types import SimpleNamespace
 
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.run_result_projection import extract_clarification_payload, project_run_result
-from app.services.clarifications import ClarificationService, public_conversation_state
-from app.domain.interactions import ClarificationPayload
-from app.services.conversation_service import ConversationService
 from app.domain.identity import UserContext
+from app.domain.interactions import ClarificationPayload
+from app.services.clarifications import ClarificationService, public_conversation_state
+from app.services.conversation_service import ConversationService
 
 
 def snapshot(title):
@@ -203,8 +203,9 @@ def test_reused_scope_cannot_resolve_a_previous_runs_key():
 async def test_real_agent_uses_extended_tool_schema_and_north_signal(monkeypatch):
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
     from langchain_core.messages import AIMessage, HumanMessage
+
     from app.agent.factory import build_dayboard_agent
-    from app.config import Settings
+    from app.core.config import Settings
 
     binding = RunClarificationCandidates()
     key = binding.register([snapshot("体检")], has_more=False, kind="calendar")

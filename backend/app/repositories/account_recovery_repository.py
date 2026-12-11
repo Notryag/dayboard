@@ -6,12 +6,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.account_recovery_ports import PasswordResetRecipient
-from app.db.models import (
-    PasswordResetTokenRow,
-    UserCredentialRow,
-    UserRow,
-    UserSessionRow,
-)
+from app.models.identity import PasswordResetTokenRow, UserCredentialRow, UserRow, UserSessionRow
 
 
 class AccountRecoveryRepository:

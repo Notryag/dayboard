@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.domain.identity import UserContext
 from fastapi import APIRouter, Depends
 
-from app.api.auth import get_user_context
-from app.composition.http import ReminderDep, ReminderWriteDep
+from app.dependencies.auth import get_user_context
+from app.dependencies.common import ReminderDep, ReminderWriteDep
+from app.domain.identity import UserContext
 from app.domain.reminders import ReminderDelivery, ReminderInboxItem
 
 router = APIRouter()

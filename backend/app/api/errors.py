@@ -1,16 +1,22 @@
 from __future__ import annotations
 
-from typing import Any
 from collections.abc import Mapping
+from typing import Any
 
+import structlog
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
-import structlog
 
+from app.domain.errors import (
+    ConversationArchivedError,
+    ConversationNotFoundError,
+    IdentifierAlreadyRegisteredError,
+    RunNotFoundError,
+)
+from app.schemas.errors import ApiErrorBody, ApiErrorResponse
 from app.services.auth_service import (
     AuthenticationRequiredError,
     InvalidCredentialsError,
@@ -25,13 +31,6 @@ from app.services.scheduling import (
     ScheduleItemConflictError,
     TaskItemNotFoundError,
 )
-from app.domain.errors import (
-    ConversationArchivedError,
-    ConversationNotFoundError,
-    IdentifierAlreadyRegisteredError,
-    RunNotFoundError,
-)
-
 
 logger = structlog.get_logger(__name__)
 
@@ -57,17 +56,6 @@ SERVICE_ERRORS: dict[type[Exception], tuple[int, str]] = {
     InvalidScheduleCursor: (422, "HTTP_422"),
     InvalidScheduleRange: (422, "HTTP_422"),
 }
-
-
-class ApiErrorBody(BaseModel):
-    code: str
-    message: str
-    request_id: str
-    details: dict[str, Any] | list[Any] | None = None
-
-
-class ApiErrorResponse(BaseModel):
-    error: ApiErrorBody
 
 
 class ApiProblem(HTTPException):

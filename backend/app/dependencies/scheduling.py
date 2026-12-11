@@ -2,9 +2,9 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.scheduling import SchedulingService
 from app.repositories.reminder_repositories import ReminderDeliveryRepository
 from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
+from app.services.scheduling import SchedulingService
 
 
 def build_scheduling_service(session: AsyncSession) -> SchedulingService:

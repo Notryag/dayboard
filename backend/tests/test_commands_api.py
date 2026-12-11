@@ -8,17 +8,12 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.composition.conversation_and_runs import build_run_service
-from app.services.clarifications import ClarificationService
 from app.contracts.conversation_presentations import build_dayboard_presentation
-from app.composition.conversation_and_runs import build_conversation_service
-from app.api.dependencies import get_command_dispatcher
-from app.domain.identity import UserContext
-from app.domain.runs import AgentRunStatus
-from app.api.auth import get_user_context
-from app.repositories.run_repositories import AgentRunEventRepository, AgentRunRepository
-from app.db.models import ConversationThreadRow
+from app.dependencies.auth import get_user_context
+from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
+from app.dependencies.resources import get_command_dispatcher
 from app.domain.conversations import ConversationRole
+from app.domain.identity import UserContext
 from app.domain.interactions import (
     CalendarEntryChoiceCandidate,
     CalendarEntryChoiceOption,
@@ -31,6 +26,10 @@ from app.domain.interactions import (
     TaskItemChoiceOption,
     TaskItemChoicePresentation,
 )
+from app.domain.runs import AgentRunStatus
+from app.models.conversations import ConversationThreadRow
+from app.repositories.run_repositories import AgentRunEventRepository, AgentRunRepository
+from app.services.clarifications import ClarificationService
 
 
 @pytest.mark.parametrize("key", ["", "x" * 201])

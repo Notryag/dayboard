@@ -4,31 +4,31 @@ import asyncio
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
+from fake_runtime import fake_executor_factory
 from langchain_core.messages import AIMessage, HumanMessage
 from north import RuntimeEvent
 from north.runtime import MemoryStreamBridge
-import pytest
-from fake_runtime import fake_executor_factory
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
-from app.domain.runs import AgentRunStatus
 from app.agent.budget import ProviderBudgetEstimate, ProviderBudgetGuard
-from app.contracts.command_schemas import CommandRequest
-from app.composition.conversation_and_runs import build_run_service
+from app.agent.run_execution import DayboardRunExecutionDriver
 from app.contracts.provider_usage_ports import (
     ProviderUsageAggregate,
     ProviderUsageCall,
     ProviderUsageRunNotFound,
     ProviderUsageSettlement,
 )
-from app.agent.run_execution import DayboardRunExecutionDriver
-from app.composition.commands import build_command_service
-from app.composition.runs import build_run_execution_scope
-from app.config import Settings
-from app.repositories.provider_usage_repository import ProviderUsageRepository
+from app.core.config import Settings
 from app.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
 from app.db.session import SessionLocal
+from app.dependencies.commands import build_command_service
+from app.dependencies.conversation_and_runs import build_run_service
+from app.dependencies.runs import build_run_execution_scope
+from app.domain.identity import UserContext
+from app.domain.runs import AgentRunStatus
+from app.repositories.provider_usage_repository import ProviderUsageRepository
+from app.schemas.commands import CommandRequest
 
 
 def _aggregate(
@@ -170,7 +170,7 @@ async def test_runtime_events_are_serialized_with_independent_sessions(
     run_id = await service.create_command_run(user_context, request)
     await scope.coordinator.execute(user_context, run_id, scope.driver)
 
-    from app.composition.conversation_and_runs import build_run_service
+    from app.dependencies.conversation_and_runs import build_run_service
 
     events = await build_run_service(db_session).list_events(user_context, run_id)
     starts = [event for event in events if event.event_type == "tool_call_started"]
@@ -227,7 +227,7 @@ async def test_model_lifecycle_is_audited_without_user_stream_publication(
     run_id = await service.create_command_run(user_context, request)
     await scope.coordinator.execute(user_context, run_id, scope.driver)
 
-    from app.composition.conversation_and_runs import build_run_service
+    from app.dependencies.conversation_and_runs import build_run_service
 
     events = await build_run_service(db_session).list_events(user_context, run_id)
     assert "agent_model_completed" in {event.event_type for event in events}

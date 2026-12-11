@@ -5,14 +5,13 @@ from uuid import UUID
 
 import structlog
 
-from app.services.command_submission_service import CommandSubmissionService
-from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.domain.commands import CommandSubmission
 from app.domain.execution import RunExecutionFailure
 from app.domain.identity import UserContext
+from app.schemas.commands import CommandRequest
 from app.services.clarifications import ClarificationService
-from app.contracts.command_schemas import CommandRequest
-
+from app.services.command_submission_service import CommandSubmissionService
+from app.services.run_execution_coordinator import RunExecutionCoordinator
 
 logger = structlog.get_logger(__name__)
 

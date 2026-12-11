@@ -5,14 +5,13 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
-
 from app.contracts.voice_ports import AudioInput, SpeechTranscriptionResult
-from app.services.voice import VoiceTranscriptionService
-from app.db.models import VoiceTranscriptRow
 from app.db.session import SessionLocal
-from app.repositories.voice_repositories import VoiceTranscriptRepository
+from app.domain.identity import UserContext
 from app.domain.voice import VoiceTranscriptStatus
+from app.models.voice import VoiceTranscriptRow
+from app.repositories.voice_repositories import VoiceTranscriptRepository
+from app.services.voice import VoiceTranscriptionService
 
 
 async def test_voice_processing_is_visible_during_external_provider_call(

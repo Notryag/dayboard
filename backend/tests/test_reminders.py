@@ -9,15 +9,10 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.composition.reminders import build_reminder_service
-from app.composition.scheduling import build_scheduling_service
-from app.services.reminders import (
-    DeliveryDisposition,
-    ReminderService,
-    delivery_disposition,
-)
-from app.domain.identity import UserContext
+from app.dependencies.reminders import build_reminder_service
+from app.dependencies.scheduling import build_scheduling_service
 from app.domain.calendar import CalendarEntryCreate, CalendarTimingKind, Reminder
+from app.domain.identity import UserContext
 from app.domain.reminders import (
     CALENDAR_REMINDER_DELIVERY_GRACE,
     ReminderDelivery,
@@ -27,8 +22,17 @@ from app.domain.reminders import (
     ReminderSourceType,
 )
 from app.domain.tasks import TaskItemCreate, TaskItemUpdate, TaskStatus
-from app.db.models import CalendarEntryRow, ReminderDeliveryRow
-from app.repositories.reminder_repositories import ReminderDeliveryRepository, ReminderSourceRepository
+from app.models.reminders import ReminderDeliveryRow
+from app.models.scheduling import CalendarEntryRow
+from app.repositories.reminder_repositories import (
+    ReminderDeliveryRepository,
+    ReminderSourceRepository,
+)
+from app.services.reminders import (
+    DeliveryDisposition,
+    ReminderService,
+    delivery_disposition,
+)
 
 
 def test_reminder_accepts_zero_and_normalizes_short_fixed_duration() -> None:

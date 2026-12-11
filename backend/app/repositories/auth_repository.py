@@ -7,9 +7,9 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import UserCredentialRow, UserProfileRow, UserRow, UserSessionRow
 from app.domain.errors import IdentifierAlreadyRegisteredError
 from app.domain.identity import AccountIdentity
+from app.models.identity import UserCredentialRow, UserProfileRow, UserRow, UserSessionRow
 
 
 def _account_identity(user: UserRow, profile: UserProfileRow) -> AccountIdentity:

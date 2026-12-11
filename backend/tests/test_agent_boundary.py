@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from structlog.testing import capture_logs
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -10,13 +9,14 @@ import pytest
 from fake_runtime import fake_executor_factory
 from north import ClarificationRequest
 from north.runtime import MemoryStreamBridge
+from structlog.testing import capture_logs
 
-from app.agent.factory import build_dayboard_agent
 from app.agent.budget import ProviderBudgetGuard
+from app.agent.clarification_candidates import RunClarificationCandidates
+from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import DayboardRunExecutionDriver
 from app.agent.run_result_projection import extract_clarification_payload
-from app.agent.clarification_candidates import RunClarificationCandidates
-from app.config import Settings
+from app.core.config import Settings
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunStatus
 

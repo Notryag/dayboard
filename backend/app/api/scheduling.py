@@ -4,55 +4,23 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from app.domain.identity import UserContext
 from fastapi import APIRouter, Depends, Query
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
-from app.api.auth import get_user_context
-from app.services.schedule_queries import (
+from app.dependencies.auth import get_user_context
+from app.dependencies.common import SchedulingDep, SchedulingWriteDep
+from app.domain.calendar import CalendarTimingKind
+from app.domain.identity import UserContext
+from app.domain.tasks import TaskStatus
+from app.schemas.scheduling import (
+    CalendarEntryUpdateRequest,
     CalendarEntryView,
+    ScheduleMutationRequest,
     SchedulePage,
+    TaskItemUpdateRequest,
     TaskItemView,
 )
-from app.composition.http import SchedulingDep, SchedulingWriteDep
-from app.domain.calendar import CalendarTimingKind
-from app.domain.tasks import TaskStatus
 
 router = APIRouter()
-
-
-class ScheduleMutationRequest(BaseModel):
-    expected_row_version: int = Field(ge=1)
-
-
-class CalendarEntryUpdateRequest(ScheduleMutationRequest):
-    title: str = Field(min_length=1, max_length=240)
-    timing_kind: Literal["timed", "anytime"]
-    scheduled_date: date | None = None
-    start_time: AwareDatetime | None = None
-    duration_minutes: int | None = Field(default=None, ge=5, le=10080)
-
-    @model_validator(mode="after")
-    def validate_timing(self) -> CalendarEntryUpdateRequest:
-        if self.timing_kind == "anytime":
-            if (
-                self.scheduled_date is None
-                or self.start_time is not None
-                or self.duration_minutes is not None
-            ):
-                raise ValueError("anytime entries require only scheduled_date")
-        elif (
-            self.start_time is None
-            or self.duration_minutes is None
-            or self.scheduled_date is not None
-        ):
-            raise ValueError("timed entries require start_time and duration_minutes")
-        return self
-
-
-class TaskItemUpdateRequest(ScheduleMutationRequest):
-    title: str = Field(min_length=1, max_length=240)
-    due_at: AwareDatetime | None
 
 
 @router.get("/api/calendar-entries", response_model=SchedulePage[CalendarEntryView])

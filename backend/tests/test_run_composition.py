@@ -6,9 +6,9 @@ from uuid import uuid4
 
 from north.runtime import MemoryStreamBridge
 
-from app.composition.conversation_and_runs import open_runtime_event_service
-from app.composition.runs import build_run_execution_scope
-from app.config import Settings
+from app.core.config import Settings
+from app.dependencies.conversation_and_runs import open_runtime_event_service
+from app.dependencies.runs import build_run_execution_scope
 from app.domain.identity import UserContext
 
 
@@ -21,7 +21,7 @@ async def test_runtime_events_open_a_fresh_transaction_each_time(monkeypatch) ->
         sessions.append(session)
         yield session
 
-    monkeypatch.setattr("app.composition.conversation_and_runs.SessionLocal.begin", begin)
+    monkeypatch.setattr("app.dependencies.conversation_and_runs.SessionLocal.begin", begin)
     async with open_runtime_event_service() as first:
         async with open_runtime_event_service() as second:
             assert first is not second
@@ -38,7 +38,7 @@ def test_run_execution_scope_creates_one_driver_per_run(monkeypatch) -> None:
         captured.update(kwargs)
         return object()
 
-    monkeypatch.setattr("app.composition.runs.build_dayboard_agent", fake_build_agent)
+    monkeypatch.setattr("app.dependencies.runs.build_dayboard_agent", fake_build_agent)
     settings = Settings(
         APP_MODEL_NAME="openai:gpt-test",
         DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",

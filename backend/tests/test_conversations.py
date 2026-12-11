@@ -4,32 +4,31 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
+from fake_runtime import fake_executor_factory
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from langchain_core.messages import AIMessage
 from north import RuntimeStreamEvent
 from north.runtime import MemoryStreamBridge
-import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.command_schemas import CommandRequest
-from app.services.clarifications import ClarificationService
 from app.contracts.conversation_presentations import (
     build_dayboard_presentation,
     dayboard_presentation_parts,
 )
-from app.composition.commands import build_command_service
-from app.composition.conversation_and_runs import build_conversation_service
-from app.composition.conversation_and_runs import build_run_service
-from app.composition.runs import build_run_execution_scope
-from app.config import Settings
-from app.domain.errors import InteractionConflictError
-from app.domain.identity import UserContext
-from app.domain.runs import AgentRunStatus
+from app.core.config import Settings
 from app.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
 from app.db.session import SessionLocal
+from app.dependencies.commands import build_command_service
+from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
+from app.dependencies.runs import build_run_execution_scope
+from app.domain.errors import InteractionConflictError
+from app.domain.identity import UserContext
 from app.domain.interactions import ClarificationPayload
-from fake_runtime import fake_executor_factory
+from app.domain.runs import AgentRunStatus
+from app.schemas.commands import CommandRequest
+from app.services.clarifications import ClarificationService
 
 
 class RecordingRunStream:

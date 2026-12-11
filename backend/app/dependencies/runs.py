@@ -11,23 +11,23 @@ from north import CompactionHook, RunExecutor
 from north.runtime import StreamBridge
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.identity import UserContext
-from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.agent.budget import ProviderBudgetGuard
-from app.agent.factory import build_dayboard_agent
 from app.agent.clarification_candidates import RunClarificationCandidates
+from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import (
     DayboardAgentFactory,
     DayboardRunExecutionDriver,
     RunExecutorFactory,
 )
 from app.contracts.provider_usage_ports import ProviderUsageSettlementPort
-from app.services.run_execution_coordinator import RunExecutionCoordinator
-from app.composition.conversation_and_runs import open_runtime_event_service
-from app.config import Settings, get_settings
-from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
+from app.contracts.run_unit_of_work import RunUnitOfWork
+from app.core.config import Settings, get_settings
 from app.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
+from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
+from app.dependencies.conversation_and_runs import open_runtime_event_service
+from app.domain.identity import UserContext
+from app.services.run_execution_coordinator import RunExecutionCoordinator
 
 
 @dataclass(frozen=True, slots=True)

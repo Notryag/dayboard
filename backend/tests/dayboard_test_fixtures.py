@@ -4,9 +4,10 @@ from collections.abc import AsyncIterator
 from uuid import UUID
 
 import pytest
-from app.domain.identity import UserContext
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domain.identity import UserContext
 
 
 class TestCommandDispatcher:
@@ -66,25 +67,25 @@ class TestStreamBridge:
 
 @pytest.fixture
 async def db_session() -> AsyncIterator[AsyncSession]:
-    from app.db.models import (
-        AgentRunEventRow,
-        AgentRunRow,
-        CalendarEntryRow,
-        ConversationStateRow,
-        ConversationThreadRow,
+    from app.db.session import SessionLocal
+    from app.models.conversations import ConversationStateRow, ConversationThreadRow
+    from app.models.identity import (
         ExternalIdentityRow,
-        IdempotencyKeyRow,
         PasswordResetTokenRow,
-        ProviderUsageRecordRow,
-        ReminderDeliveryRow,
-        TaskItemRow,
         UserCredentialRow,
         UserProfileRow,
         UserRow,
         UserSessionRow,
-        VoiceTranscriptRow,
     )
-    from app.db.session import SessionLocal
+    from app.models.reminders import ReminderDeliveryRow
+    from app.models.runs import (
+        AgentRunEventRow,
+        AgentRunRow,
+        IdempotencyKeyRow,
+        ProviderUsageRecordRow,
+    )
+    from app.models.scheduling import CalendarEntryRow, TaskItemRow
+    from app.models.voice import VoiceTranscriptRow
 
     rows_to_clear = (
         PasswordResetTokenRow,
@@ -121,12 +122,12 @@ async def db_session() -> AsyncIterator[AsyncSession]:
 
 @pytest.fixture
 async def api_app(db_session: AsyncSession, user_context: UserContext):
-    from app.api.auth import get_user_context
-    from app.api.dependencies import (
+    from app.db.session import get_session
+    from app.dependencies.auth import get_user_context
+    from app.dependencies.resources import (
         get_command_dispatcher,
         get_stream_bridge,
     )
-    from app.db.session import get_session
     from app.main import app
 
     async def override_session() -> AsyncIterator[AsyncSession]:

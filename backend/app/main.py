@@ -2,20 +2,18 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
+import uvicorn
 from arq import create_pool
 from arq.connections import RedisSettings
-import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from north.runtime import RedisStreamBridge
 
-from app.api.rate_limit import configure_rate_limiting
 from app.api.errors import configure_error_handling
-from app.api.auth import router as auth_router
-from app.api.account_recovery import router as account_recovery_router
-from app.api.routes import router
+from app.api.rate_limit import configure_rate_limiting
+from app.api.router import router
+from app.core.config import get_settings
 from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
-from app.config import get_settings
 from app.integrations.speech import (
     AliyunSpeechProvider,
     CloudflareSpeechProvider,
@@ -92,8 +90,6 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     configure_error_handling(app)
     configure_rate_limiting(app, settings)
-    app.include_router(auth_router)
-    app.include_router(account_recovery_router)
     app.include_router(router)
     return app
 

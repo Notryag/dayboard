@@ -9,14 +9,8 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from app.domain.calendar import CalendarTimingKind
 from app.domain.tasks import TaskStatus
 
-
 CLARIFICATION_INTERACTION_TYPE = "dayboard.clarification"
 CLARIFICATION_SCHEMA_VERSION = 1
-
-
-class ClarificationChoiceRequest(BaseModel):
-    state_version: int = Field(ge=1)
-    option_key: str = Field(pattern=r"^candidate_[1-9][0-9]*$", max_length=40)
 
 
 class SuggestedChoiceOption(BaseModel):

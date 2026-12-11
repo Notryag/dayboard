@@ -7,22 +7,20 @@ from hashlib import sha256
 from typing import cast
 from uuid import UUID
 
-from north import AgentPlugin, AppConfig, build_agent
-from north import CompactionHook
+from north import AgentPlugin, AppConfig, CompactionHook, build_agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.plugins import build_dayboard_plugins
 from app.agent.clarification_candidates import RunClarificationCandidates
+from app.agent.plugins import build_dayboard_plugins
 from app.agent.prompts import (
     DAYBOARD_SUMMARY_PROMPT,
     build_dayboard_system_prompt,
     build_runtime_scheduling_context,
 )
 from app.agent.tools import build_scheduling_tools
-from app.config import Settings, get_settings
-from app.domain.identity import UserContext
 from app.contracts.run_unit_of_work import RunUnitOfWork
-
+from app.core.config import Settings, get_settings
+from app.domain.identity import UserContext
 
 TRUSTED_TOOL_CONTEXT_FIELDS = frozenset(
     {

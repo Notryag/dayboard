@@ -7,9 +7,22 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.account_recovery import AccountRecoveryService
 from app.contracts.account_recovery_ports import PasswordResetMailer
-from app.services.auth_service import AuthService, password_hasher
+from app.core.config import Settings, get_settings
+from app.core.security import password_hasher
+from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
+from app.db.session import get_session, ping_database
+from app.dependencies.commands import build_command_service
+from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
+from app.dependencies.reminders import build_reminder_service
+from app.dependencies.scheduling import build_scheduling_service
+from app.integrations.audio_probe import PyavAudioMetadataProbe
+from app.integrations.email import SmtpPasswordResetMailer
+from app.repositories.account_recovery_repository import AccountRecoveryRepository
+from app.repositories.auth_repository import AuthRepository
+from app.repositories.voice_repositories import VoiceTranscriptRepository
+from app.services.account_recovery import AccountRecoveryService
+from app.services.auth_service import AuthService
 from app.services.commands import CommandService
 from app.services.conversation_service import ConversationService
 from app.services.reminders import ReminderService
@@ -17,19 +30,6 @@ from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.services.run_service import AgentRunService
 from app.services.scheduling import SchedulingService
 from app.services.voice import VoiceTranscriptionService
-from app.composition.commands import build_command_service
-from app.composition.conversation_and_runs import build_conversation_service, build_run_service
-from app.composition.reminders import build_reminder_service
-from app.composition.scheduling import build_scheduling_service
-from app.config import Settings, get_settings
-from app.repositories.account_recovery_repository import AccountRecoveryRepository
-from app.repositories.auth_repository import AuthRepository
-from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
-from app.db.session import get_session, ping_database
-from app.repositories.voice_repositories import VoiceTranscriptRepository
-from app.integrations.audio_probe import PyavAudioMetadataProbe
-from app.integrations.email import SmtpPasswordResetMailer
-
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 AUDIO_METADATA_PROBE = PyavAudioMetadataProbe()

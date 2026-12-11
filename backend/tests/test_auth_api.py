@@ -9,17 +9,17 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import Settings, get_settings
-from app.api.account_recovery import get_password_reset_mailer
-from app.api.dependencies import get_command_dispatcher
-from app.db.models import (
+from app.core.config import Settings, get_settings
+from app.dependencies.common import get_password_reset_mailer
+from app.db.session import get_session
+from app.dependencies.resources import get_command_dispatcher
+from app.main import app
+from app.models.identity import (
     PasswordResetTokenRow,
     UserCredentialRow,
     UserProfileRow,
     UserSessionRow,
 )
-from app.db.session import get_session
-from app.main import app
 
 
 class RecordingDispatcher:
@@ -354,7 +354,8 @@ async def test_password_sessions_isolate_run_status_events_stream_and_cancel(
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_command_dispatcher] = lambda: dispatcher
     from north.runtime import MemoryStreamBridge
-    from app.api.dependencies import get_stream_bridge
+
+    from app.dependencies.resources import get_stream_bridge
 
     app.dependency_overrides[get_stream_bridge] = MemoryStreamBridge
     try:

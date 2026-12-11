@@ -5,14 +5,14 @@ from contextlib import asynccontextmanager
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.conversation_service import ConversationService
-from app.services.run_service import AgentRunService
+from app.db.session import SessionLocal
 from app.repositories.conversation_repositories import (
     ConversationStateRepository,
     ConversationThreadRepository,
 )
 from app.repositories.run_repositories import AgentRunEventRepository, AgentRunRepository
-from app.db.session import SessionLocal
+from app.services.conversation_service import ConversationService
+from app.services.run_service import AgentRunService
 
 
 def build_conversation_service(session: AsyncSession) -> ConversationService:

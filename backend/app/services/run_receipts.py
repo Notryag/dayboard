@@ -7,17 +7,16 @@ from uuid import UUID
 from pydantic import BaseModel, Field, JsonValue
 
 from app.contracts.conversation_presentations import (
-    ScheduleResultPart,
     build_dayboard_presentation,
     dayboard_presentation_parts,
 )
-from app.services.conversation_service import ConversationService
 from app.contracts.run_unit_of_work import RunUnitOfWork
-from app.repositories.run_repositories import AgentRunEventRepository
 from app.domain.events import EventExtensionEnvelope
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunEventCategory
-
+from app.repositories.run_repositories import AgentRunEventRepository
+from app.schemas.conversations import ScheduleResultPart
+from app.services.conversation_service import ConversationService
 
 RECEIPT_KIND = "dayboard.schedule-receipt"
 RECEIPT_EVENT = "dayboard.schedule_committed"

@@ -1,32 +1,32 @@
 from __future__ import annotations
 
-from typing import Literal
 from uuid import UUID
 
 import structlog
-from app.domain.identity import UserContext
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
 
-from app.api.auth import get_user_context
 from app.api.errors import ApiProblem
 from app.api.rate_limit import limiter
-from app.services.voice import (
-    MIN_AUDIO_DURATION_MS,
-    VoiceAudioTooLongError,
-    VoiceAudioTooShortError,
-    VoiceProviderFailure,
-)
 from app.contracts.voice_ports import (
     AudioInput,
     AudioProbeUnavailableError,
     InvalidAudioError,
     SpeechToTextProvider,
 )
-from app.composition.http import AUDIO_METADATA_PROBE, VoiceDep
-from app.config import Settings, get_settings
-from app.domain.voice import VoiceCapabilities, VoiceTranscript
+from app.core.config import Settings, get_settings
+from app.dependencies.auth import get_user_context
+from app.dependencies.common import AUDIO_METADATA_PROBE, VoiceDep
+from app.dependencies.resources import get_speech_provider
+from app.domain.identity import UserContext
+from app.domain.voice import VoiceTranscript
+from app.schemas.voice import VoiceCapabilities, VoiceStartupMetricRequest
+from app.services.voice import (
+    MIN_AUDIO_DURATION_MS,
+    VoiceAudioTooLongError,
+    VoiceAudioTooShortError,
+    VoiceProviderFailure,
+)
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
@@ -42,31 +42,6 @@ SUPPORTED_AUDIO_TYPES = {
     "audio/webm",
     "audio/ogg",
 }
-
-
-class VoiceStartupMetricRequest(BaseModel):
-    schema_version: Literal[1] = 1
-    measurement_id: UUID
-    release: str = Field(min_length=1, max_length=64)
-    outcome: Literal["recording", "cancelled", "failed"]
-    press_to_request_ms: float = Field(ge=0, le=120_000)
-    get_user_media_ms: float | None = Field(default=None, ge=0, le=120_000)
-    stream_to_recorder_ready_ms: float | None = Field(default=None, ge=0, le=120_000)
-    recorder_start_call_ms: float | None = Field(default=None, ge=0, le=120_000)
-    press_to_recording_ms: float | None = Field(default=None, ge=0, le=120_000)
-    press_to_cancel_ms: float | None = Field(default=None, ge=0, le=120_000)
-    error_name: str | None = Field(default=None, max_length=80)
-
-
-def get_speech_provider(request: Request) -> SpeechToTextProvider:
-    provider = getattr(request.app.state, "speech_provider", None)
-    if provider is None:
-        raise ApiProblem(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            code="VOICE_UNAVAILABLE",
-            message="Speech recognition is not configured",
-        )
-    return provider
 
 
 @router.post("/api/voice/metrics/startup", status_code=status.HTTP_204_NO_CONTENT)

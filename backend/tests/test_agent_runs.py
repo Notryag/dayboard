@@ -8,20 +8,19 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.command_submission_service import CommandSubmissionService
-from app.composition.conversation_and_runs import build_conversation_service, build_run_service
 from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
-from app.services.clarifications import ClarificationService
-from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
+from app.db.session import SessionLocal
+from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
 from app.domain.errors import ActiveThreadRunError
 from app.domain.events import EventExtensionEnvelope
 from app.domain.identity import UserContext
-from app.repositories.run_repositories import AgentRunEventRepository
-from app.db.models import AgentRunRow, IdempotencyKeyRow
-from app.db.session import SessionLocal
-from app.repositories.run_repositories import PostgresIdempotencyStore
-from app.domain.runs import AgentRunStatus
 from app.domain.interactions import ClarificationPayload
+from app.domain.runs import AgentRunStatus
+from app.models.runs import AgentRunRow, IdempotencyKeyRow
+from app.repositories.run_repositories import AgentRunEventRepository, PostgresIdempotencyStore
+from app.services.clarifications import ClarificationService
+from app.services.command_submission_service import CommandSubmissionService
+from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 
 
 async def _create_run(

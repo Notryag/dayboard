@@ -2,27 +2,22 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.domain.conversations import ConversationThread
-from app.domain.identity import UserContext
 from fastapi import APIRouter, Depends, Query, status
-from pydantic import BaseModel, Field
 
-from app.api.auth import get_user_context
-from app.services.clarifications import public_conversation_state
 from app.contracts.conversation_presentations import (
-    DayboardConversationMessagePage,
     project_conversation_message_page,
 )
-from app.composition.http import ConversationDep, ConversationWriteDep
+from app.dependencies.auth import get_user_context
+from app.dependencies.common import ConversationDep, ConversationWriteDep
+from app.domain.conversations import ConversationThread
+from app.domain.identity import UserContext
 from app.domain.interactions import (
     ClarificationConversationState,
 )
+from app.schemas.conversations import DayboardConversationMessagePage, ThreadCreateRequest
+from app.services.clarifications import public_conversation_state
 
 router = APIRouter()
-
-
-class ThreadCreateRequest(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=240)
 
 
 @router.post("/api/threads", response_model=ConversationThread, status_code=status.HTTP_201_CREATED)

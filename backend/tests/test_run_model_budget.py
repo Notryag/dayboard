@@ -7,7 +7,7 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 from north import NorthSummarizationMiddleware
 
 from app.agent.budget import ProviderBudgetExceeded, ProviderBudgetGuard, RunModelBudget
-from app.config import Settings
+from app.core.config import Settings
 
 
 def budget(context, **overrides):
@@ -99,8 +99,9 @@ async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
 
     from fake_runtime import fake_executor_factory
     from north.runtime import MemoryStreamBridge
-    from app.domain.runs import AgentRun, AgentRunStatus
+
     from app.agent.run_execution import DayboardRunExecutionDriver
+    from app.domain.runs import AgentRun, AgentRunStatus
 
     guard = budget(user_context, DAYBOARD_AGENT_MAX_RUN_TOKENS=1).guard
     conversations = SimpleNamespace(update_summary=AsyncMock())

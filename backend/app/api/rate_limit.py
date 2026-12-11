@@ -7,8 +7,8 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
 
-from app.config import Settings, get_settings
-from app.api.errors import ApiErrorBody, ApiErrorResponse
+from app.core.config import Settings, get_settings
+from app.schemas.errors import ApiErrorBody, ApiErrorResponse
 
 
 def rate_limit_key(request: Request) -> str:
