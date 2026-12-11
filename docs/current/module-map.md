@@ -42,7 +42,7 @@ flowchart TD
 | --- | --- | --- |
 | Calendar、task、reminder 或 voice state rule | `dayboard.domain` | API、ORM rows、North |
 | Product use case 或 deterministic orchestration | `dayboard.app` | FastAPI routes、repositories |
-| use case 所需的 storage/provider interface | `dayboard.app.*_ports` | `db`、API schemas |
+| use case 所需的 provider、执行和事务接口 | `dayboard.app` | API schemas |
 | Conversation、Run、Interaction、封装生命周期 | `dayboard.domain`、`dayboard.app` | 调度领域、North |
 | Prompt、模型可见 schema、工具绑定、运行时投影 | `dayboard.agent` | 应用服务、领域实体 |
 | Serialized scheduling tool operation | `dayboard.tools` 和 `dayboard.agent.tools` | North、API routes |
@@ -53,7 +53,7 @@ flowchart TD
 | ASR、email 或其他 external provider adapter | `dayboard.integrations` | product policy |
 | Browser presentation 和 interaction | `apps/web/src/features` | trusted policy、persistence |
 
-如果某项变更看起来要求 domain 或 application module 导入 `dayboard.db`、`dayboard.composition`、FastAPI、SQLAlchemy 或 North，应当引入或复用一个 inward-facing port，再在 composition 中连接它。
+应用模块可以导入具体 Repository 类型，由 composition 构造并注入。领域模块只依赖领域类型和标准库。
 
 ## 依赖规则
 
@@ -68,7 +68,7 @@ agent Run driver
   -> North + Dayboard app/domain contracts
 
 app
-  -> domain + declared ports
+  -> domain + repositories + declared ports
 
 db / integrations
   -> app ports + domain records
@@ -91,11 +91,11 @@ domain
 
 ### Dayboard 应用
 
-- **用途：** 在 domain records 和 ports 之上执行 product use cases 与 deterministic orchestration。
+- **用途：** 在 domain records、repositories 和 ports 之上执行 product use cases 与 deterministic orchestration。
 - **负责：** Conversation、Run、幂等提交、Scheduling、Reminder、Voice、Account Recovery、clarification、query、recovery 以及面向 command 的 product policy。
-- **公共契约：** application services，以及 `*_ports.py` 中的 storage/provider protocols。
-- **允许的依赖：** Dayboard Domain 和同层的应用接口。
-- **禁止的依赖：** API、composition、db、integrations、workers、North、FastAPI 和 SQLAlchemy。
+- **公共契约：** application services，以及 外部提供商、运行时和事务接口。
+- **允许的依赖：** Dayboard Domain、同层的应用接口和具体 Repository。
+- **禁止的依赖：** API、composition、integrations、workers、North、FastAPI、SQLAlchemy、ORM models 和数据库 Session。
 - **事务所有者：** 普通 HTTP 写入由请求级依赖提交。Run 与 Account Recovery 的 Service 明确控制跨步事务的时机。Worker、工具和独立结算适配器按照各自调用边界提交。
 - **不变量：** ORM rows 和 provider-specific response objects 不会跨越 application ports。
 
@@ -113,7 +113,7 @@ domain
 
 - **用途：** PostgreSQL schema、SQLAlchemy queries、mappings、locks、constraints 和 concrete Units of Work。
 - **负责：** ORM rows，以及 rows 与 framework-neutral records 之间的转换。
-- **公共契约：** Dayboard application ports 的实现。
+- **公共契约：** 供 Service 调用的 Repository，以及事务和结算接口的数据库实现。
 - **允许的依赖：** domain/core records 和 declared ports。
 - **禁止的依赖：** natural-language policy、prompt decisions、HTTP presentation。
 - **事务所有者：** 认证和语音 repository 管理各自明确的原子持久化操作。Run 的 Unit of Work 为应用层提供共享事务。

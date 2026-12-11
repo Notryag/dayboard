@@ -1,6 +1,10 @@
 """Product-neutral application errors."""
 
 
+class IdentifierAlreadyRegisteredError(RuntimeError):
+    """Raised when a username or email cannot be registered again."""
+
+
 class ActiveThreadRunError(RuntimeError):
     """Raised when a conversation already has an active Run."""
 

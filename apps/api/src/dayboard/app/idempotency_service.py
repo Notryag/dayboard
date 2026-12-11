@@ -1,18 +1,18 @@
-"""Idempotency validation independent of persistence implementation."""
+"""Idempotency validation for command submissions."""
 
 from __future__ import annotations
 
 from hashlib import sha256
 from uuid import UUID
 
+from dayboard.db.run_repositories import PostgresIdempotencyStore
 from dayboard.domain.errors import IdempotencyConflictError
 from dayboard.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from dayboard.domain.identity import UserContext
-from dayboard.app.idempotency_ports import IdempotencyStore
 
 
 class IdempotencyService:
-    def __init__(self, store: IdempotencyStore) -> None:
+    def __init__(self, store: PostgresIdempotencyStore) -> None:
         self.store = store
 
     @staticmethod

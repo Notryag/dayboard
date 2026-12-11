@@ -1,9 +1,6 @@
 """SQLAlchemy stores sharing a transaction for conversation and Run writes."""
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from dayboard.app.conversation_ports import ConversationStateStore, ConversationThreadStore
-from dayboard.app.idempotency_ports import IdempotencyStore
-from dayboard.app.run_ports import RunEventStore, RunStore
 
 from dayboard.db.conversation_repositories import (
     ConversationStateRepository,
@@ -19,11 +16,11 @@ from dayboard.db.run_repositories import (
 class SqlAlchemyRunUnitOfWork:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
-        self.threads: ConversationThreadStore = ConversationThreadRepository(session)
-        self.states: ConversationStateStore = ConversationStateRepository(session)
-        self.runs: RunStore = AgentRunRepository(session)
-        self.events: RunEventStore = AgentRunEventRepository(session)
-        self.idempotency: IdempotencyStore = PostgresIdempotencyStore(session)
+        self.threads = ConversationThreadRepository(session)
+        self.states = ConversationStateRepository(session)
+        self.runs = AgentRunRepository(session)
+        self.events = AgentRunEventRepository(session)
+        self.idempotency = PostgresIdempotencyStore(session)
 
     async def commit(self) -> None:
         await self.session.commit()

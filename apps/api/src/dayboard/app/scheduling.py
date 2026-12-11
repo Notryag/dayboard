@@ -6,9 +6,6 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from dayboard.domain.identity import UserContext
-
-from dayboard.app.scheduling_ports import CalendarEntryStore, ReminderScheduleStore, TaskItemStore
 from dayboard.app.schedule_queries import (
     CalendarEntryView,
     SchedulePage,
@@ -16,7 +13,10 @@ from dayboard.app.schedule_queries import (
     list_calendar_entries,
     list_task_items,
 )
+from dayboard.db.reminder_repositories import ReminderDeliveryRepository
+from dayboard.db.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
 from dayboard.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimingKind
+from dayboard.domain.identity import UserContext
 from dayboard.domain.reminders import CALENDAR_REMINDER_DELIVERY_GRACE, ReminderSourceType
 from dayboard.domain.tasks import TaskItem, TaskItemCreate, TaskItemUpdate, TaskStatus
 
@@ -37,9 +37,9 @@ class SchedulingService:
     def __init__(
         self,
         *,
-        calendar_entries: CalendarEntryStore,
-        task_items: TaskItemStore,
-        reminders: ReminderScheduleStore,
+        calendar_entries: CalendarEntryRepository,
+        task_items: TaskItemRepository,
+        reminders: ReminderDeliveryRepository,
     ) -> None:
         self.calendar_entries = calendar_entries
         self.task_items = task_items

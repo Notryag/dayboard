@@ -13,10 +13,10 @@ from uuid import UUID
 import structlog
 
 from dayboard.app.account_recovery_ports import (
-    AccountRecoveryStore,
     PasswordHasher,
     PasswordResetMailer,
 )
+from dayboard.db.account_recovery_repository import AccountRecoveryRepository
 
 
 logger = structlog.get_logger(__name__)
@@ -63,7 +63,7 @@ async def deliver_password_reset(
 class AccountRecoveryService:
     def __init__(
         self,
-        recovery: AccountRecoveryStore,
+        recovery: AccountRecoveryRepository,
         password_hasher: PasswordHasher,
         *,
         clock: Callable[[], datetime] = utc_now,

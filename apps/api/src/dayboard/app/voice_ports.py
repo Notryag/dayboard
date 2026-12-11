@@ -1,16 +1,11 @@
-"""Storage and provider contracts for Voice transcription use cases."""
+"""Provider contracts for Voice transcription use cases."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Protocol
-from uuid import UUID
 
 from pydantic import BaseModel, Field
-
-from dayboard.domain.identity import UserContext
-
-from dayboard.domain.voice import VoiceTranscript
 
 
 class InvalidAudioError(ValueError):
@@ -62,32 +57,3 @@ class SpeechToTextProvider(Protocol):
         language: str | None = None,
         vocabulary: list[str] | None = None,
     ) -> SpeechTranscriptionResult: ...
-
-
-class VoiceTranscriptStore(Protocol):
-    """Transcript writes are committed before the store returns."""
-
-    async def get(self, context: UserContext, transcript_id: UUID) -> VoiceTranscript | None: ...
-
-    async def create(
-        self,
-        context: UserContext,
-        *,
-        filename: str | None,
-        content_type: str,
-        audio_size_bytes: int,
-    ) -> VoiceTranscript: ...
-
-    async def complete_processing(
-        self,
-        context: UserContext,
-        transcript_id: UUID,
-        result: SpeechTranscriptionResult,
-    ) -> VoiceTranscript | None: ...
-
-    async def fail_processing(
-        self,
-        context: UserContext,
-        transcript_id: UUID,
-        message: str,
-    ) -> VoiceTranscript | None: ...

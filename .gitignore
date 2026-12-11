@@ -31,3 +31,4 @@ test-results/
 .vercel
 .dayboard-deployed-image
 .dayboard-deployed-image.tmp
+.agents/

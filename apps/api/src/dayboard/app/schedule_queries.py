@@ -10,9 +10,9 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
-from dayboard.domain.identity import UserContext
-from dayboard.app.scheduling_ports import CalendarEntryStore, TaskItemStore
+from dayboard.db.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
 from dayboard.domain.calendar import CalendarEntry, CalendarTimingKind, Reminder
+from dayboard.domain.identity import UserContext
 from dayboard.domain.tasks import TaskItem, TaskStatus
 from dayboard.timezones import resolve_local_date_window
 
@@ -131,7 +131,7 @@ def _exclusive_local_end_date(value: datetime, timezone: str) -> date:
 
 
 async def list_calendar_entries(
-    calendar_entries: CalendarEntryStore,
+    calendar_entries: CalendarEntryRepository,
     context: UserContext,
     *,
     status: Literal["current", "scheduled", "completed", "cancelled", "all"],
@@ -201,7 +201,7 @@ async def list_calendar_entries(
 
 
 async def list_task_items(
-    task_items: TaskItemStore,
+    task_items: TaskItemRepository,
     context: UserContext,
     *,
     status: TaskStatus | None,

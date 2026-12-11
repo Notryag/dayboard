@@ -23,7 +23,6 @@ DAYBOARD_OUTER_LAYERS = (
     "dayboard.agent",
     "dayboard.api",
     "dayboard.composition",
-    "dayboard.db",
     "dayboard.integrations",
     "dayboard.tools",
     "dayboard.workers",
@@ -57,6 +56,7 @@ RULES = (
         source_root=DAYBOARD_ROOT / "domain",
         forbidden_import_prefixes=(
             "dayboard.app",
+            "dayboard.db",
             *DAYBOARD_OUTER_LAYERS,
             *FRAMEWORK_IMPORTS,
         ),
@@ -65,6 +65,8 @@ RULES = (
         name="dayboard.app",
         source_root=DAYBOARD_ROOT / "app",
         forbidden_import_prefixes=(
+            "dayboard.db.models",
+            "dayboard.db.session",
             *DAYBOARD_OUTER_LAYERS,
             *FRAMEWORK_IMPORTS,
         ),

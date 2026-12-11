@@ -136,11 +136,11 @@ dayboard/
 ```text
 api/workers --------> app
 agent/tools --------> app + domain + North
-app ----------------> domain + declared ports
+app ----------------> domain + repositories + declared ports
 db/integrations ----> declared ports + domain
 ```
 
-箭头从消费者指向它导入的内容。`domain` 不得导入 `app`、`api`、`db`、`workers`、Agent 工具、FastAPI、SQLAlchemy 或 North。应用用例依赖 ports，而不是具体 repository；基础设施适配器实现这些 port，并且只在 composition root 中连接。现有违规会按垂直切片移除，然后由架构检查器锁定。
+箭头从消费者指向它导入的内容。`domain` 不得导入 `app`、`api`、`db`、`workers`、Agent 工具、FastAPI、SQLAlchemy 或 North。应用用例可以直接依赖 Repository 类型。由 composition 负责用同一个数据库会话构造相关 Repository，再注入 Service。应用层的接口用于外部提供商、执行驱动和跨仓储事务等边界。架构检查限制 API 对数据库层的依赖，并限制应用层直接导入 ORM 模型或数据库 Session。
 
 避免：
 

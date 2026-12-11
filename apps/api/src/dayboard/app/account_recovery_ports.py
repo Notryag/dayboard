@@ -1,9 +1,8 @@
-"""Persistence and security contracts for account recovery use cases."""
+"""Security contracts for account recovery use cases."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -26,21 +25,3 @@ class PasswordResetMailer(Protocol):
         reset_url: str,
         expires_minutes: int,
     ) -> None: ...
-
-
-class AccountRecoveryStore(Protocol):
-    async def replace_active_token(
-        self,
-        *,
-        email: str,
-        token_hash: str,
-        expires_at: datetime,
-    ) -> PasswordResetRecipient | None: ...
-
-    async def consume_active_token(
-        self,
-        *,
-        token_hash: str,
-        password_hash: str,
-        used_at: datetime,
-    ) -> bool: ...

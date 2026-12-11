@@ -7,8 +7,8 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dayboard.app.auth_service import IdentifierAlreadyRegisteredError
 from dayboard.db.models import UserCredentialRow, UserProfileRow, UserRow, UserSessionRow
+from dayboard.domain.errors import IdentifierAlreadyRegisteredError
 from dayboard.domain.identity import AccountIdentity
 
 

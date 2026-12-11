@@ -6,17 +6,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, JsonValue
 
-from dayboard.app.conversation_service import ConversationService
-from dayboard.domain.events import EventExtensionEnvelope
-from dayboard.domain.identity import UserContext
-from dayboard.domain.runs import AgentRun, AgentRunEventCategory
-from dayboard.app.run_ports import RunEventStore
-from dayboard.app.run_unit_of_work import RunUnitOfWork
 from dayboard.app.conversation_presentations import (
     ScheduleResultPart,
     build_dayboard_presentation,
     dayboard_presentation_parts,
 )
+from dayboard.app.conversation_service import ConversationService
+from dayboard.app.run_unit_of_work import RunUnitOfWork
+from dayboard.db.run_repositories import AgentRunEventRepository
+from dayboard.domain.events import EventExtensionEnvelope
+from dayboard.domain.identity import UserContext
+from dayboard.domain.runs import AgentRun, AgentRunEventCategory
 
 
 RECEIPT_KIND = "dayboard.schedule-receipt"
@@ -30,7 +30,7 @@ class ScheduleReceipt(BaseModel):
 
 
 async def load_run_receipts(
-    events: RunEventStore,
+    events: AgentRunEventRepository,
     context: UserContext,
     run_id: UUID,
 ) -> list[ScheduleReceipt]:

@@ -5,9 +5,8 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
+from dayboard.db.reminder_repositories import ReminderDeliveryRepository, ReminderSourceRepository
 from dayboard.domain.identity import UserContext
-
-from dayboard.app.reminder_ports import ReminderDeliveryStore, ReminderSourceStore
 from dayboard.domain.reminders import (
     CALENDAR_REMINDER_DELIVERY_GRACE,
     ReminderDelivery,
@@ -94,8 +93,8 @@ def delivery_disposition(
 class ReminderService:
     def __init__(
         self,
-        deliveries: ReminderDeliveryStore,
-        sources: ReminderSourceStore,
+        deliveries: ReminderDeliveryRepository,
+        sources: ReminderSourceRepository,
         *,
         clock: Callable[[], datetime] = utc_now,
         calendar_delivery_grace: timedelta = CALENDAR_REMINDER_DELIVERY_GRACE,

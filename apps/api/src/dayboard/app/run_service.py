@@ -1,10 +1,11 @@
-"""Persisted Run lifecycle independent of a product or storage implementation."""
+"""Persisted Run lifecycle operations."""
 
 from __future__ import annotations
 
 from datetime import datetime
 from uuid import UUID
 
+from dayboard.db.run_repositories import AgentRunEventRepository, AgentRunRepository
 from dayboard.domain.errors import RunNotFoundError
 from dayboard.domain.events import (
     EventExtensionEnvelope,
@@ -12,11 +13,10 @@ from dayboard.domain.events import (
 )
 from dayboard.domain.identity import UserContext
 from dayboard.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
-from dayboard.app.run_ports import RunEventStore, RunStore
 
 
 class AgentRunService:
-    def __init__(self, runs: RunStore, events: RunEventStore) -> None:
+    def __init__(self, runs: AgentRunRepository, events: AgentRunEventRepository) -> None:
         self.runs = runs
         self.events = events
 

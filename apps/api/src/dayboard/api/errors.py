@@ -13,7 +13,6 @@ import structlog
 
 from dayboard.app.auth_service import (
     AuthenticationRequiredError,
-    IdentifierAlreadyRegisteredError,
     InvalidCredentialsError,
     InvalidEvalIdentityError,
     InvalidEvalTokenError,
@@ -29,6 +28,7 @@ from dayboard.app.scheduling import (
 from dayboard.domain.errors import (
     ConversationArchivedError,
     ConversationNotFoundError,
+    IdentifierAlreadyRegisteredError,
     RunNotFoundError,
 )
 

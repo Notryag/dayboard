@@ -3,14 +3,15 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 import secrets
-from typing import Literal, Protocol
-from uuid import UUID
+from typing import Literal
 
 from pwdlib import PasswordHash
 import structlog
 
 from dayboard.app.account_recovery import token_digest
 from dayboard.config import Settings
+from dayboard.db.auth_repository import AuthRepository
+from dayboard.domain.errors import IdentifierAlreadyRegisteredError
 from dayboard.domain.identity import AccountIdentity
 
 
@@ -18,10 +19,6 @@ logger = structlog.get_logger(__name__)
 password_hasher = PasswordHash.recommended()
 _dummy_password_hash = password_hasher.hash("dayboard-invalid-password-placeholder")
 _SESSION_TOKEN_PREFIX = "dbs_"
-
-
-class IdentifierAlreadyRegisteredError(RuntimeError):
-    pass
 
 
 class InvalidCredentialsError(RuntimeError):
@@ -40,46 +37,8 @@ class InvalidEvalIdentityError(RuntimeError):
     pass
 
 
-class AuthStore(Protocol):
-    async def register_account(
-        self,
-        *,
-        username: str,
-        email: str | None,
-        display_name: str | None,
-        timezone: str,
-        locale: str,
-        password_hash: str,
-        token_hash: str,
-        expires_at: datetime,
-    ) -> AccountIdentity: ...
-
-    async def find_login_credentials(self, identifier: str) -> tuple[UUID, str] | None: ...
-
-    async def create_login_session(
-        self,
-        user_id: UUID,
-        expected_password_hash: str,
-        *,
-        token_hash: str,
-        expires_at: datetime,
-    ) -> AccountIdentity | None: ...
-
-    async def find_session_account(
-        self,
-        token_hash: str,
-        *,
-        now: datetime,
-        record_activity: bool = False,
-    ) -> AccountIdentity | None: ...
-
-    async def find_active_account(self, user_id: UUID) -> AccountIdentity | None: ...
-
-    async def revoke_session(self, token_hash: str, *, now: datetime) -> None: ...
-
-
 class AuthService:
-    def __init__(self, accounts: AuthStore, settings: Settings) -> None:
+    def __init__(self, accounts: AuthRepository, settings: Settings) -> None:
         self.accounts = accounts
         self.settings = settings
 

@@ -11,8 +11,8 @@ from dayboard.app.voice_ports import (
     AudioMetadataProbe,
     SpeechToTextProvider,
     TranscriptionError,
-    VoiceTranscriptStore,
 )
+from dayboard.db.voice_repositories import VoiceTranscriptRepository
 from dayboard.domain.voice import VoiceTranscript
 
 MIN_AUDIO_DURATION_MS = 500
@@ -35,7 +35,7 @@ class VoiceProviderFailure(RuntimeError):
 
 
 class VoiceTranscriptionService:
-    def __init__(self, transcripts: VoiceTranscriptStore) -> None:
+    def __init__(self, transcripts: VoiceTranscriptRepository) -> None:
         self.transcripts = transcripts
 
     async def get_transcription(

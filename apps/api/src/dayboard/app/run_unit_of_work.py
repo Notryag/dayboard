@@ -4,22 +4,25 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from dayboard.app.conversation_ports import (
-    ConversationStateStore,
-    ConversationThreadStore,
+from dayboard.db.conversation_repositories import (
+    ConversationStateRepository,
+    ConversationThreadRepository,
 )
-from dayboard.app.idempotency_ports import IdempotencyStore
-from dayboard.app.run_ports import RunEventStore, RunStore
+from dayboard.db.run_repositories import (
+    AgentRunEventRepository,
+    AgentRunRepository,
+    PostgresIdempotencyStore,
+)
 
 
 class RunUnitOfWork(Protocol):
     """Stores participating in the same Run lifecycle transaction."""
 
-    threads: ConversationThreadStore
-    states: ConversationStateStore
-    runs: RunStore
-    events: RunEventStore
-    idempotency: IdempotencyStore
+    threads: ConversationThreadRepository
+    states: ConversationStateRepository
+    runs: AgentRunRepository
+    events: AgentRunEventRepository
+    idempotency: PostgresIdempotencyStore
 
     async def commit(self) -> None: ...
 

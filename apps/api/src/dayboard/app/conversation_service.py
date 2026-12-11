@@ -1,10 +1,15 @@
-"""Conversation persistence use cases independent of product and storage."""
+"""Conversation persistence use cases."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from uuid import UUID
 
+from dayboard.db.conversation_repositories import (
+    ConversationStateRepository,
+    ConversationThreadRepository,
+)
+from dayboard.db.run_repositories import AgentRunEventRepository
 from dayboard.domain.conversations import (
     ConversationMessage,
     ConversationMessagePage,
@@ -23,17 +28,15 @@ from dayboard.domain.pending_interaction import PendingInteraction
 from dayboard.domain.presentations import PresentationEnvelope
 from dayboard.domain.events import EventExtensionEnvelope
 from dayboard.domain.runs import AgentRunEvent
-from dayboard.app.conversation_ports import ConversationStateStore, ConversationThreadStore
-from dayboard.app.run_ports import RunEventStore
 
 
 class ConversationService:
     def __init__(
         self,
         *,
-        threads: ConversationThreadStore,
-        events: RunEventStore,
-        states: ConversationStateStore,
+        threads: ConversationThreadRepository,
+        events: AgentRunEventRepository,
+        states: ConversationStateRepository,
     ) -> None:
         self.threads = threads
         self.events = events
