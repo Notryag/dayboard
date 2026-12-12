@@ -2,8 +2,11 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from app.contracts.run_unit_of_work import RunUnitOfWork
+from fastapi import Depends
+
+from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
 from app.dependencies.session import SessionDep
 from app.repositories.conversation_repository import (
@@ -28,19 +31,16 @@ def build_run_service(session: SessionDep) -> AgentRunService:
     return AgentRunService(AgentRunRepository(session), AgentRunEventRepository(session))
 
 
-def build_run_coordinator(unit_of_work: RunUnitOfWork) -> RunExecutionCoordinator:
-    return RunExecutionCoordinator(
-        unit_of_work=unit_of_work,
-        runs=AgentRunService(unit_of_work.runs, unit_of_work.events),
-        conversations=ConversationService(
-            threads=unit_of_work.threads,
-            events=unit_of_work.events,
-            states=unit_of_work.states,
-        ),
-    )
-
-
 @asynccontextmanager
 async def open_runtime_event_service() -> AsyncIterator[AgentRunService]:
     async with SessionLocal.begin() as session:
         yield build_run_service(session)
+
+
+def build_run_coordinator(session: SessionDep) -> RunExecutionCoordinator:
+    return RunExecutionCoordinator(SqlAlchemyRunUnitOfWork(session))
+
+
+ConversationDep = Annotated[ConversationService, Depends(build_conversation_service)]
+RunDep = Annotated[AgentRunService, Depends(build_run_service)]
+RunLifecycleDep = Annotated[RunExecutionCoordinator, Depends(build_run_coordinator)]

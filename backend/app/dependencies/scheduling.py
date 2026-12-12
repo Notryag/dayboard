@@ -1,5 +1,9 @@
 """Composition root for Dayboard scheduling services."""
 
+from typing import Annotated
+
+from fastapi import Depends
+
 from app.dependencies.session import SessionDep
 from app.repositories.calendar_repository import CalendarEntryRepository
 from app.repositories.reminder_repository import ReminderDeliveryRepository
@@ -20,3 +24,7 @@ def build_task_service(session: SessionDep) -> TaskService:
         task_items=TaskItemRepository(session),
         reminders=ReminderDeliveryRepository(session),
     )
+
+
+CalendarDep = Annotated[CalendarService, Depends(build_calendar_service)]
+TaskDep = Annotated[TaskService, Depends(build_task_service)]

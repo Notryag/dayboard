@@ -6,9 +6,17 @@ import structlog
 from fastapi import Depends, Request
 
 from app.core.config import Settings, get_settings
-from app.dependencies.common import AuthServiceDep
+from app.dependencies.session import SessionDep
 from app.domain.identity import UserContext
-from app.services.auth_service import AuthenticationRequiredError
+from app.repositories.auth_repository import AuthRepository
+from app.services.auth_service import AuthenticationRequiredError, AuthService
+
+
+def _auth(session: SessionDep, settings: Annotated[Settings, Depends(get_settings)]) -> AuthService:
+    return AuthService(AuthRepository(session), settings)
+
+
+AuthServiceDep = Annotated[AuthService, Depends(_auth)]
 
 
 def bearer_token(request: Request) -> str | None:

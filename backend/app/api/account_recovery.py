@@ -7,7 +7,7 @@ from app.api.errors import ApiProblem
 from app.api.rate_limit import limiter
 from app.contracts.account_recovery_ports import PasswordResetMailer
 from app.core.config import Settings, get_settings
-from app.dependencies.common import AccountRecoveryDep, get_password_reset_mailer
+from app.dependencies.account_recovery import AccountRecoveryDep, get_password_reset_mailer
 from app.schemas.account_recovery import (
     AuthCapabilitiesResponse,
     PasswordResetConfirmRequest,

@@ -7,7 +7,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 
 from app.dependencies.auth import get_user_context
-from app.dependencies.common import CalendarDep, CalendarWriteDep
+from app.dependencies.scheduling import CalendarDep
+from app.dependencies.session import commit_on_success
 from app.domain.calendar import CalendarTimingKind
 from app.domain.identity import UserContext
 from app.schemas.calendar import CalendarEntryUpdateRequest, CalendarEntryView
@@ -42,11 +43,13 @@ async def list_calendar_entries(
     )
 
 
-@router.post("/{entry_id}/cancel", response_model=CalendarEntryView)
+@router.post(
+    "/{entry_id}/cancel", response_model=CalendarEntryView, dependencies=[commit_on_success]
+)
 async def cancel_calendar_entry_from_ui(
     entry_id: UUID,
     body: ScheduleMutationRequest,
-    service: CalendarWriteDep,
+    service: CalendarDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
     entry = await service.cancel_calendar_entry_from_ui(
@@ -57,11 +60,13 @@ async def cancel_calendar_entry_from_ui(
     return CalendarEntryView.from_domain(entry)
 
 
-@router.post("/{entry_id}/complete", response_model=CalendarEntryView)
+@router.post(
+    "/{entry_id}/complete", response_model=CalendarEntryView, dependencies=[commit_on_success]
+)
 async def complete_calendar_entry_from_ui(
     entry_id: UUID,
     body: ScheduleMutationRequest,
-    service: CalendarWriteDep,
+    service: CalendarDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
     entry = await service.complete_calendar_entry_from_ui(
@@ -72,11 +77,13 @@ async def complete_calendar_entry_from_ui(
     return CalendarEntryView.from_domain(entry)
 
 
-@router.post("/{entry_id}/reopen", response_model=CalendarEntryView)
+@router.post(
+    "/{entry_id}/reopen", response_model=CalendarEntryView, dependencies=[commit_on_success]
+)
 async def reopen_calendar_entry_from_ui(
     entry_id: UUID,
     body: ScheduleMutationRequest,
-    service: CalendarWriteDep,
+    service: CalendarDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
     entry = await service.reopen_calendar_entry_from_ui(
@@ -87,11 +94,11 @@ async def reopen_calendar_entry_from_ui(
     return CalendarEntryView.from_domain(entry)
 
 
-@router.put("/{entry_id}", response_model=CalendarEntryView)
+@router.put("/{entry_id}", response_model=CalendarEntryView, dependencies=[commit_on_success])
 async def update_calendar_entry_from_ui(
     entry_id: UUID,
     body: CalendarEntryUpdateRequest,
-    service: CalendarWriteDep,
+    service: CalendarDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
     entry = await service.update_calendar_entry_from_ui(

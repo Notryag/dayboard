@@ -31,10 +31,16 @@ async def test_worker_restores_execution_context_from_persisted_run(monkeypatch)
     lookup = AsyncMock(return_value=run)
     coordinator = RunExecutionCoordinator(
         unit_of_work=SimpleNamespace(
-            runs=SimpleNamespace(get_for_worker=lookup), rollback=AsyncMock()
+            runs=SimpleNamespace(get_for_worker=lookup),
+            events=SimpleNamespace(
+                get_execution_input_for_run=AsyncMock(
+                    return_value=SimpleNamespace(event_type="agent.input", content="hello")
+                )
+            ),
+            threads=SimpleNamespace(),
+            states=SimpleNamespace(),
+            rollback=AsyncMock(),
         ),
-        runs=SimpleNamespace(),
-        conversations=SimpleNamespace(get_execution_input_for_run=AsyncMock(return_value="hello")),
     )
     coordinator.fail = AsyncMock(return_value=True)
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from uuid import UUID
 
 import structlog
@@ -31,11 +30,15 @@ from app.contracts.run_unit_of_work import RunUnitOfWork
 logger = structlog.get_logger(__name__)
 
 
-@dataclass(kw_only=True)
 class RunExecutionCoordinator:
-    unit_of_work: RunUnitOfWork
-    runs: AgentRunService
-    conversations: ConversationService
+    def __init__(self, unit_of_work: RunUnitOfWork) -> None:
+        self.unit_of_work = unit_of_work
+        self.runs = AgentRunService(unit_of_work.runs, unit_of_work.events)
+        self.conversations = ConversationService(
+            threads=unit_of_work.threads,
+            events=unit_of_work.events,
+            states=unit_of_work.states,
+        )
 
     async def read_stream_snapshot(
         self,

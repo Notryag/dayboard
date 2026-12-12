@@ -7,7 +7,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 
 from app.dependencies.auth import get_user_context
-from app.dependencies.common import TaskDep, TaskWriteDep
+from app.dependencies.scheduling import TaskDep
+from app.dependencies.session import commit_on_success
 from app.domain.identity import UserContext
 from app.domain.tasks import TaskStatus
 from app.schemas.scheduling import ScheduleMutationRequest, SchedulePage
@@ -44,11 +45,11 @@ async def list_task_items(
     )
 
 
-@router.post("/{task_id}/complete", response_model=TaskItemView)
+@router.post("/{task_id}/complete", response_model=TaskItemView, dependencies=[commit_on_success])
 async def complete_task_item_from_ui(
     task_id: UUID,
     body: ScheduleMutationRequest,
-    service: TaskWriteDep,
+    service: TaskDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> TaskItemView:
     task = await service.set_task_status_from_ui(
@@ -60,11 +61,11 @@ async def complete_task_item_from_ui(
     return TaskItemView.from_domain(task)
 
 
-@router.post("/{task_id}/reopen", response_model=TaskItemView)
+@router.post("/{task_id}/reopen", response_model=TaskItemView, dependencies=[commit_on_success])
 async def reopen_task_item_from_ui(
     task_id: UUID,
     body: ScheduleMutationRequest,
-    service: TaskWriteDep,
+    service: TaskDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> TaskItemView:
     task = await service.set_task_status_from_ui(
@@ -76,11 +77,11 @@ async def reopen_task_item_from_ui(
     return TaskItemView.from_domain(task)
 
 
-@router.put("/{task_id}", response_model=TaskItemView)
+@router.put("/{task_id}", response_model=TaskItemView, dependencies=[commit_on_success])
 async def update_task_item_from_ui(
     task_id: UUID,
     body: TaskItemUpdateRequest,
-    service: TaskWriteDep,
+    service: TaskDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> TaskItemView:
     task = await service.update_task_item_from_ui(
@@ -93,11 +94,11 @@ async def update_task_item_from_ui(
     return TaskItemView.from_domain(task)
 
 
-@router.post("/{task_id}/cancel", response_model=TaskItemView)
+@router.post("/{task_id}/cancel", response_model=TaskItemView, dependencies=[commit_on_success])
 async def cancel_task_item_from_ui(
     task_id: UUID,
     body: ScheduleMutationRequest,
-    service: TaskWriteDep,
+    service: TaskDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> TaskItemView:
     task = await service.set_task_status_from_ui(

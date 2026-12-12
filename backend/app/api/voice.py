@@ -16,8 +16,8 @@ from app.contracts.voice_ports import (
 )
 from app.core.config import Settings, get_settings
 from app.dependencies.auth import get_user_context
-from app.dependencies.common import AUDIO_METADATA_PROBE, VoiceDep
 from app.dependencies.resources import get_speech_provider
+from app.dependencies.voice import AUDIO_METADATA_PROBE, VoiceDep
 from app.domain.identity import UserContext
 from app.domain.voice import VoiceTranscript
 from app.schemas.voice import VoiceCapabilities, VoiceStartupMetricRequest

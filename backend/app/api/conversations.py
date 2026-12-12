@@ -8,7 +8,8 @@ from app.contracts.conversation_presentations import (
     project_conversation_message_page,
 )
 from app.dependencies.auth import get_user_context
-from app.dependencies.common import ConversationDep, ConversationWriteDep
+from app.dependencies.conversation_and_runs import ConversationDep
+from app.dependencies.session import commit_on_success
 from app.domain.conversations import ConversationThread
 from app.domain.identity import UserContext
 from app.domain.interactions import (
@@ -20,18 +21,25 @@ from app.services.clarification_service import public_conversation_state
 router = APIRouter()
 
 
-@router.post("/api/threads", response_model=ConversationThread, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/api/threads",
+    response_model=ConversationThread,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[commit_on_success],
+)
 async def create_thread(
     body: ThreadCreateRequest,
-    conversations: ConversationWriteDep,
+    conversations: ConversationDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> ConversationThread:
     return await conversations.create_thread(user_context, title=body.title)
 
 
-@router.put("/api/conversation", response_model=ConversationThread)
+@router.put(
+    "/api/conversation", response_model=ConversationThread, dependencies=[commit_on_success]
+)
 async def get_or_create_primary_conversation(
-    conversations: ConversationWriteDep,
+    conversations: ConversationDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> ConversationThread:
     return await conversations.get_or_create_primary_thread(user_context)

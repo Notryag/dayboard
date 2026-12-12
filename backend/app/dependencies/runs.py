@@ -21,7 +21,6 @@ from app.agent.run_execution import (
 from app.contracts.provider_usage_ports import ProviderUsageSettlementPort
 from app.core.config import Settings, get_settings
 from app.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
-from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
 from app.dependencies.conversation_and_runs import build_run_coordinator, open_runtime_event_service
 from app.domain.identity import UserContext
@@ -46,8 +45,7 @@ def build_run_execution_scope(
 ) -> RunExecutionScope:
     resolved_settings = settings or get_settings()
     session_lock = asyncio.Lock()
-    unit_of_work = SqlAlchemyRunUnitOfWork(session)
-    coordinator = build_run_coordinator(unit_of_work)
+    coordinator = build_run_coordinator(session)
     clarification_candidates = RunClarificationCandidates()
 
     def create_agent(
@@ -64,12 +62,12 @@ def build_run_execution_scope(
             checkpointer=checkpointer,
             compaction_hooks=list(compaction_hooks),
             clarification_candidates=clarification_candidates,
-            run_unit_of_work=unit_of_work,
+            run_unit_of_work=coordinator.unit_of_work,
         )
 
     driver = DayboardRunExecutionDriver(
         agent_factory=create_agent,
-        unit_of_work=unit_of_work,
+        unit_of_work=coordinator.unit_of_work,
         conversations=coordinator.conversations,
         runs=coordinator.runs,
         budget_guard=budget_guard or ProviderBudgetGuard(resolved_settings),

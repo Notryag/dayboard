@@ -12,7 +12,7 @@ from north.runtime import END_SENTINEL, HEARTBEAT_SENTINEL, REPLAY_GAP_EVENT, St
 
 from app.agent.presentation import project_runtime_stream_event
 from app.dependencies.auth import get_user_context
-from app.dependencies.common import RunDep, RunLifecycleDep
+from app.dependencies.conversation_and_runs import RunDep, RunLifecycleDep
 from app.dependencies.resources import get_command_dispatcher, get_stream_bridge
 from app.domain.errors import RunNotFoundError
 from app.domain.identity import UserContext

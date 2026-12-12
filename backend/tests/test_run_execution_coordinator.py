@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.dependencies.conversation_and_runs import build_run_coordinator
+from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.domain.conversations import (
     ConversationRole,
     ConversationState,
@@ -369,7 +369,7 @@ def test_completed_run_and_assistant_message_share_terminal_commit() -> None:
             )
 
         driver = CallbackDriver(complete)
-        await build_run_coordinator(unit_of_work).execute_for_worker(
+        await RunExecutionCoordinator(unit_of_work).execute_for_worker(
             unit_of_work.runs.record.id,
             driver,
             timezone=context.timezone,
@@ -423,7 +423,7 @@ def test_interaction_outcome_persists_versioned_platform_event() -> None:
                 )
             )
 
-        await build_run_coordinator(unit_of_work).execute_for_worker(
+        await RunExecutionCoordinator(unit_of_work).execute_for_worker(
             unit_of_work.runs.record.id,
             CallbackDriver(request_interaction),
             timezone=context.timezone,
@@ -463,7 +463,7 @@ def test_driver_failure_persists_terminal_failure_before_propagating() -> None:
             raise error
 
         with pytest.raises(RuntimeError, match="provider unavailable"):
-            await build_run_coordinator(unit_of_work).execute_for_worker(
+            await RunExecutionCoordinator(unit_of_work).execute_for_worker(
                 unit_of_work.runs.record.id,
                 CallbackDriver(fail),
                 timezone=context.timezone,
@@ -493,7 +493,7 @@ def test_driver_returning_without_terminal_callback_is_failed() -> None:
             del run, on_completed, on_failed
 
         with pytest.raises(RuntimeError, match="without settling"):
-            await build_run_coordinator(unit_of_work).execute_for_worker(
+            await RunExecutionCoordinator(unit_of_work).execute_for_worker(
                 unit_of_work.runs.record.id,
                 CallbackDriver(return_early),
                 timezone=context.timezone,
@@ -531,7 +531,7 @@ def test_terminal_race_does_not_overwrite_cancelled_run() -> None:
             )
 
         with pytest.raises(asyncio.CancelledError):
-            await build_run_coordinator(unit_of_work).execute_for_worker(
+            await RunExecutionCoordinator(unit_of_work).execute_for_worker(
                 unit_of_work.runs.record.id,
                 CallbackDriver(complete_after_cancellation),
                 timezone=context.timezone,

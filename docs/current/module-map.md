@@ -51,7 +51,7 @@ flowchart TD
 | 数据库 Session、事务适配器 | `app.db` | services、domain |
 | HTTP 请求、响应和公开展示结构 | `app.schemas` | ORM models、repositories |
 | 配置和公共认证原语 | `app.core` | 业务逻辑、HTTP routes |
-| Services 和 adapters 的具体构造 | HTTP 请求依赖放在 `app.dependencies.common`，Worker 继续使用对应的组装入口 | 应用服务和领域模型 |
+| Services 和 adapters 的具体构造 | `app.dependencies` 按功能组织，HTTP 与 Worker 复用对应的构造函数 | 应用服务和领域模型 |
 | HTTP、auth、request validation、SSE framing | `app.api` | 长时间运行的 Agent execution |
 | Queue 或 cron entry point | `app.workers` | business rules、provider clients |
 | ASR、email 或其他 external provider adapter | `app.integrations` | product policy |
@@ -131,7 +131,7 @@ domain
 
 - **用途：** 从 settings 和 concrete adapters 构造完整的 API 与 Worker scopes。
 - **负责：** 仅 dependency wiring。
-- **公共契约：** `dependencies/common.py` 声明 Router 所需的请求级 Service 依赖，`dependencies/session.py` 管理 HTTP 会话依赖。命令提交、澄清与执行在同一次请求中复用会话和 Run 服务。
+- **公共契约：** `dependencies/` 下各功能模块声明 Router 所需的请求级 Service 依赖，`dependencies/session.py` 管理 HTTP 会话依赖。命令提交、澄清与执行在同一次请求中复用会话和 Run 服务。
 - **允许的依赖：** 构造所需的所有 concrete outer implementations。
 - **禁止的依赖：** product decisions 或重复 workflows。
 - **事务所有者：** 普通 HTTP 写操作在写依赖退出时提交，异常时回滚。需要在用例过程中提交的流程由 Service 或 Repository 控制。
@@ -139,7 +139,7 @@ domain
 
 ### API 与 Worker
 
-- **代码入口：** `api/router.py` 汇总所有路由；`health`、`reminders`、`scheduling`、`conversations`、`commands`、`runs` 和 `voice` 模块分别拥有对应 HTTP 契约。进程级资源依赖位于 `dependencies/resources.py`，用户上下文依赖位于 `dependencies/auth.py`，请求级 Service 依赖位于 `dependencies/common.py`。命令入队由 `CommandService` 编排。
+- **代码入口：** `api/router.py` 汇总所有路由；`health`、`reminders`、`calendar`、`tasks`、`conversations`、`commands`、`runs` 和 `voice` 模块分别拥有对应 HTTP 契约。进程级资源依赖位于 `dependencies/resources.py`，用户上下文依赖位于 `dependencies/auth.py`。命令入队由 `CommandService` 编排。
 - **用途：** API 负责 HTTP/auth/SSE boundaries；Worker 负责 queued 和 cron entry points。
 - **负责：** Router 拥有参数校验、可信上下文注入、HTTP 响应和 SSE 编码。Worker 拥有任务恢复与任务级资源。
 - **允许的依赖：** application services 和 composition scopes。

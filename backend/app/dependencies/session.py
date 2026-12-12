@@ -9,9 +9,9 @@ from app.db.session import get_session
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
-async def get_write_session(session: SessionDep) -> AsyncIterator[AsyncSession]:
+async def _commit_on_success(session: SessionDep) -> AsyncIterator[None]:
     try:
-        yield session
+        yield
         await session.commit()
     except BaseException:
         await session.rollback()
@@ -19,4 +19,4 @@ async def get_write_session(session: SessionDep) -> AsyncIterator[AsyncSession]:
 
 
 # Surface commit failures before FastAPI sends a successful response.
-WriteSessionDep = Annotated[AsyncSession, Depends(get_write_session, scope="function")]
+commit_on_success = Depends(_commit_on_success, scope="function")

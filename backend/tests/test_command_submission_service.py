@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.dependencies.conversation_and_runs import build_run_coordinator
+from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.services.clarification_service import ClarificationService
 from app.services.command_service import CommandService
 from app.domain.conversations import (
@@ -78,7 +78,7 @@ def _claim(context: UserContext, *, request_hash: str, created: bool) -> Idempot
 
 
 def _commands(unit_of_work) -> CommandService:
-    execution = build_run_coordinator(unit_of_work)
+    execution = RunExecutionCoordinator(unit_of_work)
     return CommandService(
         unit_of_work=unit_of_work,
         conversations=execution.conversations,

@@ -9,7 +9,7 @@ from app.api.errors import ApiProblem
 from app.api.rate_limit import limiter
 from app.core.config import get_settings
 from app.dependencies.auth import get_user_context
-from app.dependencies.common import CommandDep
+from app.dependencies.commands import CommandDep
 from app.dependencies.resources import get_command_dispatcher
 from app.domain.commands import CommandSubmission
 from app.domain.errors import (

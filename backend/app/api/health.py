@@ -2,20 +2,15 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.dependencies.common import DatabasePingDep
-from app.dependencies.resources import get_command_dispatcher
-from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
-from app.services.health_service import check_health
+from app.dependencies.resources import check_infrastructure
 
 router = APIRouter()
 
 
 @router.get("/health")
 async def health(
-    ping_database: DatabasePingDep,
-    dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
+    infrastructure: dict[str, bool] = Depends(check_infrastructure),
 ) -> dict[str, str]:
-    infrastructure = await check_health(ping_database, dispatcher.health)
     if not all(infrastructure.values()):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

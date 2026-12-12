@@ -4,8 +4,7 @@ from fastapi import APIRouter, Request, Response, status
 
 from app.api.rate_limit import limiter
 from app.core.config import get_settings
-from app.dependencies.auth import bearer_token
-from app.dependencies.common import AuthServiceDep
+from app.dependencies.auth import AuthServiceDep, bearer_token
 from app.domain.identity import AccountIdentity
 from app.schemas.auth import AccountResponse, AuthSessionResponse, LoginRequest, RegisterRequest
 

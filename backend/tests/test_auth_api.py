@@ -10,8 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.dependencies.common import get_password_reset_mailer
 from app.db.session import get_session
+from app.dependencies.account_recovery import get_password_reset_mailer
 from app.dependencies.resources import get_command_dispatcher
 from app.main import app
 from app.models.identity import (
