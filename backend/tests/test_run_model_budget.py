@@ -6,8 +6,13 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from north import NorthSummarizationMiddleware
 
-from app.agent.budget import ProviderBudgetExceeded, ProviderBudgetGuard, RunModelBudget
+from app.agent.budget import ModelBudgetCallback
 from app.core.config import Settings
+from app.services.provider_budget_service import (
+    ProviderBudgetExceeded,
+    ProviderBudgetService,
+    RunModelBudget,
+)
 
 
 def budget(context, **overrides):
@@ -16,10 +21,10 @@ def budget(context, **overrides):
         DAYBOARD_PROVIDER_BUDGET_TOKEN_LIMIT="1000000/day",
         **overrides,
     )
-    guard = ProviderBudgetGuard(settings)
+    guard = ProviderBudgetService(settings)
     admission = guard.estimate(input_text="hello")
     guard.check(context=context, model_name="openai:test", estimate=admission)
-    return RunModelBudget(guard, context, "openai:test", admission)
+    return ModelBudgetCallback(RunModelBudget(guard, context, "openai:test", admission))
 
 
 async def test_callback_rejects_before_provider_execution_and_resets_per_run(user_context):
@@ -44,7 +49,7 @@ def test_reservation_includes_history_tools_and_output(user_context):
             run_id=uuid4(),
             invocation_params={"tools": [{"description": "x" * 1000}]},
         )
-    assert handler.calls == 0
+    assert handler.budget.calls == 0
 
 
 def test_each_call_checks_shared_request_budget(user_context):
@@ -59,7 +64,7 @@ def test_actual_usage_replaces_run_estimate_without_double_settlement(user_conte
     handler = budget(user_context)
     call_id = uuid4()
     handler.on_chat_model_start({}, [[HumanMessage(content="hello")]], run_id=call_id)
-    reserved = handler.reservation
+    reserved = handler.budget.reservation
     result = LLMResult(
         generations=[
             [
@@ -74,8 +79,8 @@ def test_actual_usage_replaces_run_estimate_without_double_settlement(user_conte
     )
     handler.on_llm_end(result, run_id=call_id)
     handler.on_llm_end(result, run_id=call_id)
-    assert handler.tokens == 12
-    assert handler.reservation == reserved
+    assert handler.budget.tokens == 12
+    assert handler.budget.reservation == reserved
 
 
 def test_provider_response_usage_is_counted_without_message_usage(user_context):
@@ -89,7 +94,7 @@ def test_provider_response_usage_is_counted_without_message_usage(user_context):
         },
     )
     handler.on_llm_end(result, run_id=call_id)
-    assert handler.tokens == 12
+    assert handler.budget.tokens == 12
 
 
 async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
@@ -103,8 +108,10 @@ async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
     from app.agent.run_execution import DayboardRunExecutionDriver
     from app.domain.runs import AgentRun, AgentRunStatus
 
-    guard = budget(user_context, DAYBOARD_AGENT_MAX_RUN_TOKENS=1).guard
-    conversations = SimpleNamespace(update_summary=AsyncMock())
+    guard = budget(user_context, DAYBOARD_AGENT_MAX_RUN_TOKENS=1).budget.guard
+    coordinator = SimpleNamespace(
+        save_summary=AsyncMock(), restore_receipt_parts=AsyncMock(return_value=[])
+    )
     failure = AsyncMock(return_value=True)
     completed = AsyncMock()
     compaction_hooks = []
@@ -123,12 +130,10 @@ async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
         await compaction_hooks[0](SimpleNamespace(summary_text="Error generating summary"))
 
     driver = DayboardRunExecutionDriver(
-        unit_of_work=SimpleNamespace(events=SimpleNamespace(list_for_run=AsyncMock(return_value=[]))),
-        conversations=conversations,
-        runs=SimpleNamespace(),
+        coordinator=coordinator,
         budget_guard=guard,
         provider_usage=SimpleNamespace(),
-        open_event_service=lambda: None,
+        persist_runtime_event=AsyncMock(),
         agent_factory=agent_factory,
         model_name="openai:test",
         stream_bridge=MemoryStreamBridge(),
@@ -147,7 +152,7 @@ async def test_denied_summary_does_not_overwrite_persisted_memory(user_context):
     )
     with pytest.raises(ProviderBudgetExceeded):
         await driver.execute(user_context, run, "hi", on_completed=completed, on_failed=failure)
-    conversations.update_summary.assert_not_awaited()
+    coordinator.save_summary.assert_not_awaited()
     completed.assert_not_awaited()
     failure.assert_awaited_once()
 
@@ -159,10 +164,10 @@ async def test_summary_model_is_charged_and_cannot_bypass_denial(user_context):
     )
     middleware = NorthSummarizationMiddleware(model=model.with_config(callbacks=[handler]))
     await middleware._acreate_summary([HumanMessage(content="old history")])
-    assert handler.calls == 1
+    assert handler.budget.calls == 1
     # Summary helpers may catch exceptions, but the rejection stays sticky for the lead model.
     await middleware._acreate_summary([HumanMessage(content="more history")])
-    assert handler.rejected is not None
+    assert handler.budget.rejected is not None
     with pytest.raises(ProviderBudgetExceeded):
         await model.ainvoke("continue", config={"callbacks": [handler]})
     assert model.i == 1
@@ -201,4 +206,4 @@ async def test_north_propagates_run_budget_to_separate_summary_model(monkeypatch
             {"messages": history}, config={"callbacks": [handler]}, context={"run_id": "test"}
         )
     assert summary.i == 1
-    assert handler.calls == 1
+    assert handler.budget.calls == 1

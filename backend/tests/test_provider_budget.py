@@ -9,12 +9,16 @@ import pytest
 from fake_runtime import fake_executor_factory
 from north.runtime import MemoryStreamBridge
 
-from app.agent.budget import ProviderBudgetExceeded, ProviderBudgetGuard, estimate_prompt_tokens
 from app.agent.run_execution import DayboardRunExecutionDriver
-from app.agent.run_result_projection import safe_error_message
 from app.core.config import Settings
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunStatus
+from app.services.provider_budget_service import (
+    ProviderBudgetExceeded,
+    ProviderBudgetService,
+    estimate_prompt_tokens,
+)
+from app.services.run_service import safe_error_message
 
 
 def test_estimate_prompt_tokens_is_nonzero() -> None:
@@ -44,7 +48,7 @@ def test_upstream_rate_limit_is_user_friendly() -> None:
 
 
 def test_provider_budget_guard_rejects_request_over_limit(user_context: UserContext) -> None:
-    guard = ProviderBudgetGuard(
+    guard = ProviderBudgetService(
         Settings(
             DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
             DAYBOARD_PROVIDER_BUDGET_REQUEST_LIMIT="1/minute",
@@ -64,7 +68,7 @@ def test_provider_budget_guard_rejects_request_over_limit(user_context: UserCont
 def test_provider_budget_reconciles_actual_tokens_once_above_reservation(
     user_context: UserContext,
 ) -> None:
-    guard = ProviderBudgetGuard(
+    guard = ProviderBudgetService(
         Settings(
             DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
             DAYBOARD_PROVIDER_BUDGET_REQUEST_LIMIT="10/minute",
@@ -90,7 +94,7 @@ def test_provider_budget_reconciles_actual_tokens_once_above_reservation(
 async def test_command_service_checks_budget_before_model_execution(
     user_context: UserContext,
 ) -> None:
-    guard = ProviderBudgetGuard(
+    guard = ProviderBudgetService(
         Settings(
             APP_MODEL_NAME="openai:gpt-test",
             DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
@@ -111,12 +115,10 @@ async def test_command_service_checks_budget_before_model_execution(
 
     def build_driver() -> DayboardRunExecutionDriver:
         return DayboardRunExecutionDriver(
-            unit_of_work=SimpleNamespace(events=SimpleNamespace(list_for_run=AsyncMock(return_value=[]))),
-            conversations=SimpleNamespace(),
-            runs=SimpleNamespace(),
+            coordinator=SimpleNamespace(restore_receipt_parts=AsyncMock(return_value=[])),
             budget_guard=guard,
             provider_usage=SimpleNamespace(),
-            open_event_service=lambda: None,
+            persist_runtime_event=AsyncMock(),
             agent_factory=lambda context, run_id, compaction_hooks: object(),
             model_name=guard.settings.agent_model_name,
             stream_bridge=MemoryStreamBridge(),

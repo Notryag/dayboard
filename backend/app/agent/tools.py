@@ -1,22 +1,15 @@
 from __future__ import annotations
 
-import asyncio
-from datetime import date, datetime, time, timedelta
-from hashlib import sha256
+from datetime import date, datetime
 from typing import Annotated, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.clarification_candidates import RunClarificationCandidates
-from app.contracts.run_unit_of_work import RunUnitOfWork
-from app.dependencies.scheduling import build_calendar_service, build_task_service
 from app.domain.calendar import Reminder
-from app.domain.identity import UserContext
-from app.domain.runs import AgentRunStatus
 from app.domain.tasks import TaskStatus
 from app.schemas.calendar import (
     CalendarEntryRescheduleResult,
@@ -27,7 +20,6 @@ from app.schemas.calendar import (
     RescheduleCalendarEntryInput,
     SearchCalendarEntriesInput,
 )
-from app.schemas.conversations import ScheduleResultPart
 from app.schemas.tasks import (
     CreateTaskItemInput,
     SearchTaskItemsInput,
@@ -35,7 +27,7 @@ from app.schemas.tasks import (
     TaskItemView,
     UpdateTaskItemInput,
 )
-from app.services.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
+from app.services.scheduling_tool_service import SchedulingToolService, operation_key
 from app.timezones import resolve_local_datetime
 
 LocalMinute = Annotated[
@@ -270,28 +262,14 @@ def _schedule_items_artifact(
     }
 
 
-def _create_operation_key(kind: str, data: BaseModel) -> str:
-    identity = f"{kind}:{data.model_dump_json()}"
-    return sha256(identity.encode("utf-8")).hexdigest()
-
-
 def build_scheduling_tools(
+    service: SchedulingToolService,
     *,
-    session: AsyncSession,
-    context: UserContext,
-    run_id: UUID | None,
-    session_lock: asyncio.Lock | None = None,
     clarification_candidates: RunClarificationCandidates | None = None,
-    run_unit_of_work: RunUnitOfWork | None = None,
 ) -> list[StructuredTool]:
-    """Build agent-safe scheduling tools with trusted context injected.
-
-    The model only sees product fields. Database session and trusted user context,
-    and run identity stay server-owned and are captured by these closures.
-    """
-    tool_lock = session_lock or asyncio.Lock()
-    calendar_service = build_calendar_service(session)
-    task_service = build_task_service(session)
+    """Expose model-visible fields while keeping the user and Run server-owned."""
+    context = service.context
+    run_id = service.run_id
 
     def scheduling_tool(
         name: str,
@@ -301,53 +279,11 @@ def build_scheduling_tools(
         *,
         write: bool,
     ) -> StructuredTool:
-        async def serialized(**kwargs):
-            async with tool_lock:
-                try:
-                    input_data = schema.model_validate(kwargs)
-                    run = None
-                    receipt_key = None
-                    if write and run_unit_of_work is not None:
-                        if run_id is None:
-                            raise RuntimeError("Durable scheduling writes require a Run")
-                        run = await run_unit_of_work.runs.get_for_update(context, run_id)
-                        if run is None or run.status != AgentRunStatus.running:
-                            raise asyncio.CancelledError()
-                        # Keep the key prefix used by previously committed receipts.
-                        receipt_key = _create_operation_key(f"agent_{name}", input_data)
-                        receipts = await load_run_receipts(run_unit_of_work.events, context, run_id)
-                        for receipt in receipts:
-                            if receipt.operation_key == receipt_key:
-                                await session.commit()
-                                part = receipt.part
-                                return receipt.content, {
-                                    "type": "schedule_item_result",
-                                    "operation": part.operation,
-                                    "item": part.item.model_dump(mode="json"),
-                                }
-                    result = await handler(input_data)
-                    if run is not None and run_unit_of_work is not None and receipt_key is not None:
-                        content, artifact = result
-                        receipt = ScheduleReceipt(
-                            operation_key=receipt_key,
-                            content=content,
-                            part=ScheduleResultPart.model_validate(
-                                {
-                                    "tool_call_id": f"receipt:{receipt_key}",
-                                    "operation": artifact["operation"],
-                                    "item": artifact["item"],
-                                }
-                            ),
-                        )
-                        await save_run_receipt(run_unit_of_work, context, run, receipt)
-                    await session.commit()
-                    return result
-                except BaseException:
-                    await session.rollback()
-                    raise
+        async def invoke(**kwargs):
+            return await service.execute(name, schema, kwargs, handler, write=write)
 
         return StructuredTool.from_function(
-            coroutine=serialized,
+            coroutine=invoke,
             name=name,
             description=description,
             args_schema=schema,
@@ -380,36 +316,30 @@ def build_scheduling_tools(
             anchor_entry_id=input_data.anchor_entry_id,
             expected_anchor_row_version=input_data.expected_anchor_row_version,
         )
-        result = await calendar_service.create_calendar_entry_from_agent(
+        result = await service.calendar.create_calendar_entry_from_agent(
             context,
             data,
             created_by_run_id=run_id,
-            operation_key=_create_operation_key("calendar_entry", input_data),
+            operation_key=operation_key("calendar_entry", input_data),
         )
         return _calendar_write_result(result)
 
     async def agent_search_calendar_entries(input_data: AgentSearchCalendarEntriesInput):
         if input_data.local_start is None:
-            local_today = datetime.now(ZoneInfo(context.timezone)).date()
-            local_start = datetime.combine(local_today, time.min)
-            local_end = local_start + timedelta(days=90)
+            local_start, local_end = service.default_calendar_window()
         else:
             local_start = _parse_local_minute(input_data.local_start)
             assert input_data.local_end is not None
             local_end = _parse_local_minute(input_data.local_end)
         start_time = resolve_local_datetime(local_start, context.timezone)
         end_time = resolve_local_datetime(local_end, context.timezone)
-        entries = await calendar_service.search_calendar_entries(
-            context,
+        entries, has_more = await service.search_calendar_entries(
             SearchCalendarEntriesInput(
                 start_time=start_time,
                 end_time=end_time,
                 title_query=input_data.title_query,
             ),
-            limit=51,
         )
-        has_more = len(entries) > 50
-        entries = entries[:50]
         content = {
             "items": [_calendar_entry_receipt(entry) for entry in entries],
             "has_more": has_more,
@@ -454,22 +384,22 @@ def build_scheduling_tools(
             new_duration_minutes=input_data.new_duration_minutes,
             expected_row_version=input_data.expected_row_version,
         )
-        result = await calendar_service.reschedule_calendar_entry_from_agent(
+        result = await service.calendar.reschedule_calendar_entry_from_agent(
             context,
             data,
             updated_by_run_id=run_id,
-            operation_key=_create_operation_key("calendar_entry_reschedule", input_data),
+            operation_key=operation_key("calendar_entry_reschedule", input_data),
         )
         return _calendar_write_result(result)
 
     async def agent_cancel_calendar_entry(input_data: CancelCalendarEntryInput):
         if run_id is None:
             raise RuntimeError("Cancelling requires a run id")
-        result = await calendar_service.cancel_calendar_entry_from_agent(
+        result = await service.calendar.cancel_calendar_entry_from_agent(
             context,
             input_data,
             cancelled_by_run_id=run_id,
-            operation_key=_create_operation_key("calendar_entry_cancel", input_data),
+            operation_key=operation_key("calendar_entry_cancel", input_data),
         )
         content = {
             "type": result.type,
@@ -487,18 +417,16 @@ def build_scheduling_tools(
             title=input_data.title,
             timezone=context.timezone,
         )
-        result = await task_service.create_task_item_from_agent(
+        result = await service.tasks.create_task_item_from_agent(
             context,
             data,
             created_by_run_id=run_id,
-            operation_key=_create_operation_key("task_item", input_data),
+            operation_key=operation_key("task_item", input_data),
         )
         return _task_write_result(result)
 
     async def agent_search_task_items(input_data: SearchTaskItemsInput):
-        tasks = await task_service.search_task_items(context, input_data, limit=51)
-        has_more = len(tasks) > 50
-        tasks = tasks[:50]
+        tasks, has_more = await service.search_task_items(input_data)
         content = {
             "items": [_task_item_receipt(task) for task in tasks],
             "has_more": has_more,
@@ -525,11 +453,11 @@ def build_scheduling_tools(
             new_title=input_data.new_title,
             new_status=input_data.new_status,
         )
-        result = await task_service.update_task_item_from_agent(
+        result = await service.tasks.update_task_item_from_agent(
             context,
             data,
             updated_by_run_id=run_id,
-            operation_key=_create_operation_key("task_item_update", input_data),
+            operation_key=operation_key("task_item_update", input_data),
         )
         return _task_write_result(result)
 

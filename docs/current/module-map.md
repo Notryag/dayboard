@@ -45,7 +45,7 @@ flowchart TD
 | use case 所需的 provider、执行和事务接口 | `app.contracts` | API schemas |
 | Conversation、Run、Interaction、封装生命周期 | `app.domain`、`app.services` | 调度领域、North |
 | Prompt、模型可见 schema、工具绑定、运行时投影 | `app.agent` | 应用服务、领域实体 |
-| Serialized scheduling tool operation | `app.agent.tools`、`CalendarService` 和 `TaskService` | North、API routes |
+| Serialized scheduling tool operation | `SchedulingToolService`、`CalendarService` 和 `TaskService` | North、API routes |
 | SQL 查询、锁、row mapping | `app.repositories` | services、domain |
 | ORM 模型 | `app.models` | services、domain |
 | 数据库 Session、事务适配器 | `app.db` | services、domain |
@@ -110,10 +110,12 @@ domain
 
 - **用途：** Dayboard prompt、model-visible tools、dynamic binding、North assembly、stream projection、compact receipts、presentation artifacts 和 Run execution bridge。
 - **负责：** scheduling language policy，以及 North runtime output 到应用层 execution outcomes 的转换。
+- **预算：** `agent/budget.py` 从模型回调提取请求和用量。`services/provider_budget_service.py` 负责用户和模型维度的配额，以及同一 Run 内主模型与摘要模型共享的预算预留和结算。
+- **结果：** `agent/run_result_projection.py` 解析 North 输出并核对候选绑定。`clarification_service.py` 生成澄清选项，`run_service.py` 将失败原因转换成用户提示。
 - **公共契约：** Agent factory、`DayboardRunExecutionDriver`、result projectors、tool schemas。
-- **允许的依赖：** North、Dayboard app/domain/tool contracts。序列化工具入口通过 composition 构造调度服务。
-- **禁止的依赖：** 由 North 拥有 Dayboard scheduling semantics；Run driver 导入 API、db、settings 或 composition。
-- **事务所有者：** 每个 serialized write tool 只有在其 compact receipt 和 UI artifact 成功构造后才 commit。
+- **允许的依赖：** North、Dayboard 业务契约和 Service。由依赖模块组装工具，并注入进度事件写入函数。
+- **禁止的依赖：** Agent 模块不能直接导入 API、数据库、Repository 或依赖组装模块。Run 驱动也不能导入配置模块。
+- **事务所有者：** SchedulingToolService 负责工具写入事务。RunExecutionCoordinator 负责流式结果卡片和摘要写入，并在终态投影前恢复回执。进度事件通过独立会话提交后才推送。
 - **不变量：** model-visible receipts 包含 local product time；complete UTC entities 保留在 UI artifacts 中，永远不会进入同一 model context。
 
 ### 数据库适配器

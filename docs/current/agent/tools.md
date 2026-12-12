@@ -8,7 +8,7 @@
 Dayboard 负责调度语义、持久化、授权和模型可见的业务工具。
 North 负责通用 Agent 循环和中间件执行。模型提出业务字段，运行时注入可信上下文，服务端验证每项操作。
 
-`app.agent.tools` 注册工具并管理共享会话的串行访问和事务。每组工具复用一个 `CalendarService` 和一个 `TaskService`，两者共用同一个数据库会话。写入入口以 `_from_agent` 结尾，负责校验选择和处理重试，与 HTTP 入口共用数据访问和提醒同步逻辑。内部输入和结果结构位于 `schemas/calendar.py` 和 `schemas/tasks.py`。
+`app.agent.tools` 注册工具、转换模型输入并生成展示结果。`app.dependencies.runs` 将组装好的工具传给 Agent 工厂。`SchedulingToolService` 管理共享会话的串行访问、搜索范围、幂等回执和事务。每组工具复用一个 `CalendarService` 和一个 `TaskService`，两者共用同一个数据库会话。写入入口以 `_from_agent` 结尾，负责校验选择和处理重试，与 HTTP 入口共用数据访问和提醒同步逻辑。内部输入和结果结构位于 `schemas/calendar.py` 和 `schemas/tasks.py`。
 
 模型绝不会接收或提供 `user_id`、`run_id`、`operation_key`、
 `*_by_run_id`、permissions 或可信默认时区。Local datetime 字段不带偏移，并使用 `UserContext.timezone` 解析。当前不支持明确的外国时区输入，也不会进入模型可见 schema。

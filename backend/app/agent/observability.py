@@ -1,28 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 from north import RuntimeEvent
 
-from app.domain.events import EventExtensionEnvelope
-from app.domain.runs import AgentRunEventCategory
 from app.contracts.run_event_extensions import (
     NORTH_MODEL_CALL_EVENT_KIND,
     NORTH_TOOL_CALL_EVENT_KIND,
     ModelUsageEventPayload,
     NorthModelCallEventPayload,
     NorthToolCallEventPayload,
+    ProjectedRuntimeEvent,
     build_event_extension,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class ProjectedRuntimeEvent:
-    event_type: str
-    category: AgentRunEventCategory
-    content: str
-    extension: EventExtensionEnvelope
+from app.domain.events import EventExtensionEnvelope
+from app.domain.runs import AgentRunEventCategory
 
 
 def public_runtime_activity(event: ProjectedRuntimeEvent) -> dict[str, Any] | None:

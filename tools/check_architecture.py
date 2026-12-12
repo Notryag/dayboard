@@ -103,18 +103,23 @@ RULES = (
         ),
     ),
     LayerRule(
-        name="app.agent_run_execution",
+        name="app.agent",
         source_root=DAYBOARD_ROOT / "agent",
         forbidden_import_prefixes=(
+            "app.contracts.run_unit_of_work",
             "app.api",
             "app.dependencies",
             "app.db",
             "app.models",
             "app.repositories",
-            "app.core.config",
             "fastapi",
             "sqlalchemy",
         ),
+    ),
+    LayerRule(
+        name="app.agent_run_execution",
+        source_root=DAYBOARD_ROOT / "agent",
+        forbidden_import_prefixes=("app.core.config",),
         included_relative_paths=(
             "run_execution.py",
             "run_result_projection.py",

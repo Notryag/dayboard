@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Sequence
 from hashlib import sha256
@@ -8,7 +7,6 @@ from typing import cast
 from uuid import UUID
 
 from north import AgentPlugin, AppConfig, CompactionHook, build_agent
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.plugins import build_dayboard_plugins
@@ -17,8 +15,6 @@ from app.agent.prompts import (
     build_dayboard_system_prompt,
     build_runtime_scheduling_context,
 )
-from app.agent.tools import build_scheduling_tools
-from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.core.config import Settings, get_settings
 from app.domain.identity import UserContext
 
@@ -95,27 +91,14 @@ def build_dayboard_agent(
     settings: Settings | None = None,
     *,
     tools: list | None = None,
-    session: AsyncSession | None = None,
     context: UserContext | None = None,
     run_id: UUID | None = None,
-    session_lock: asyncio.Lock | None = None,
     checkpointer=None,
     compaction_hooks: list[CompactionHook] | None = None,
     clarification_candidates: RunClarificationCandidates | None = None,
-    run_unit_of_work: RunUnitOfWork | None = None,
 ):
     resolved_settings = settings or get_settings()
-    resolved_tools = tools
-    if resolved_tools is None and session is not None and context is not None:
-        resolved_tools = build_scheduling_tools(
-            session=session,
-            context=context,
-            run_id=run_id,
-            session_lock=session_lock,
-            clarification_candidates=clarification_candidates,
-            run_unit_of_work=run_unit_of_work,
-        )
-    resolved_tools = list(resolved_tools or [])
+    resolved_tools = list(tools or [])
     _validate_model_visible_tool_fields(resolved_tools)
 
     resolved_context = context or UserContext(

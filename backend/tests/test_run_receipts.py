@@ -10,6 +10,7 @@ from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
 from app.dependencies.commands import build_command_service
 from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
+from app.dependencies.scheduling import build_scheduling_tool_service
 from app.models.runs import AgentRunEventRow, AgentRunRow
 from app.models.tasks import TaskItemRow
 from app.repositories.run_repository import AgentRunEventRepository
@@ -25,12 +26,10 @@ async def running_tools(session, context):
     await runs.mark_running(context, run)
     await session.commit()
     unit_of_work = SqlAlchemyRunUnitOfWork(session)
-    tools = build_scheduling_tools(
-        session=session,
-        context=context,
-        run_id=run.id,
-        run_unit_of_work=unit_of_work,
+    service = build_scheduling_tool_service(
+        session, context, run.id, run_unit_of_work=unit_of_work
     )
+    tools = build_scheduling_tools(service)
     return unit_of_work, run, next(tool for tool in tools if tool.name == "create_task_item")
 
 
@@ -66,7 +65,7 @@ async def test_receipt_failure_rolls_back_the_business_write(
         raise RuntimeError("receipt unavailable")
 
     if failure_stage == "receipt":
-        monkeypatch.setattr("app.agent.tools.save_run_receipt", fail_receipt)
+        monkeypatch.setattr("app.services.scheduling_tool_service.save_run_receipt", fail_receipt)
     else:
         monkeypatch.setattr(
             "app.services.run_receipts.ConversationService.upsert_assistant_message", fail_receipt
@@ -82,12 +81,10 @@ async def test_concurrent_retries_commit_only_one_receipt(db_session, user_conte
 
     async def write():
         async with SessionLocal() as session:
-            tools = build_scheduling_tools(
-                session=session,
-                context=user_context,
-                run_id=run.id,
-                run_unit_of_work=SqlAlchemyRunUnitOfWork(session),
+            service = build_scheduling_tool_service(
+                session, user_context, run.id, run_unit_of_work=SqlAlchemyRunUnitOfWork(session)
             )
+            tools = build_scheduling_tools(service)
             tool = next(tool for tool in tools if tool.name == "create_task_item")
             return await tool.ainvoke({"title": "并发重试"})
 
@@ -110,12 +107,10 @@ async def test_model_failure_retains_committed_card_without_a_stream_event(
     created = None
 
     async def fail_after_write(**kwargs):
-        tools = build_scheduling_tools(
-            session=db_session,
-            context=user_context,
-            run_id=created.run_id,
-            run_unit_of_work=scope.coordinator.unit_of_work,
+        service = build_scheduling_tool_service(
+            db_session, user_context, created.run_id, run_unit_of_work=scope.coordinator.unit_of_work
         )
+        tools = build_scheduling_tools(service)
         tool = next(tool for tool in tools if tool.name == "create_task_item")
         await tool.ainvoke({"title": "失败前已完成"})
         raise RuntimeError("model disconnected after write")
@@ -206,7 +201,7 @@ async def test_cancellation_waits_for_atomic_write_and_receipt(
         await release.wait()
         await save_run_receipt(*args, **kwargs)
 
-    monkeypatch.setattr("app.agent.tools.save_run_receipt", pause_receipt)
+    monkeypatch.setattr("app.services.scheduling_tool_service.save_run_receipt", pause_receipt)
 
     async def cancel():
         async with SessionLocal() as session:

@@ -1,14 +1,15 @@
 """Build conversation and Run services from a database session."""
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends
 
+from app.contracts.run_event_extensions import ProjectedRuntimeEvent
 from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
 from app.dependencies.session import SessionDep
+from app.domain.identity import UserContext
+from app.domain.runs import AgentRun
 from app.repositories.conversation_repository import (
     ConversationStateRepository,
     ConversationThreadRepository,
@@ -31,10 +32,12 @@ def build_run_service(session: SessionDep) -> AgentRunService:
     return AgentRunService(AgentRunRepository(session), AgentRunEventRepository(session))
 
 
-@asynccontextmanager
-async def open_runtime_event_service() -> AsyncIterator[AgentRunService]:
+async def persist_runtime_event(
+    context: UserContext, run: AgentRun, event: ProjectedRuntimeEvent
+) -> None:
+    # Each progress event must commit before the driver publishes it.
     async with SessionLocal.begin() as session:
-        yield build_run_service(session)
+        await build_run_service(session).record_runtime_event(context, run, event)
 
 
 def build_run_coordinator(session: SessionDep) -> RunExecutionCoordinator:

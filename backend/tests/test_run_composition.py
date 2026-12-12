@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 from north.runtime import MemoryStreamBridge
 
 from app.core.config import Settings
-from app.dependencies.conversation_and_runs import open_runtime_event_service
+from app.dependencies.conversation_and_runs import persist_runtime_event
 from app.dependencies.runs import build_run_execution_scope
 from app.domain.identity import UserContext
 
@@ -22,9 +23,15 @@ async def test_runtime_events_open_a_fresh_transaction_each_time(monkeypatch) ->
         yield session
 
     monkeypatch.setattr("app.dependencies.conversation_and_runs.SessionLocal.begin", begin)
-    async with open_runtime_event_service() as first:
-        async with open_runtime_event_service() as second:
-            assert first is not second
+    record = AsyncMock()
+    build = Mock(return_value=SimpleNamespace(record_runtime_event=record))
+    monkeypatch.setattr("app.dependencies.conversation_and_runs.build_run_service", build)
+    context, run, event = object(), object(), object()
+    await persist_runtime_event(context, run, event)
+    await persist_runtime_event(context, run, event)
+    assert record.await_count == 2
+    record.assert_awaited_with(context, run, event)
+    assert [call.args[0] for call in build.call_args_list] == sessions
 
     assert len(sessions) == 2
     assert sessions[0] is not sessions[1]
@@ -38,12 +45,17 @@ def test_run_execution_scope_creates_one_driver_per_run(monkeypatch) -> None:
         captured.update(kwargs)
         return object()
 
+    def fake_build_tools(service, **kwargs):
+        captured["tool_lock"] = service.lock
+        return []
+
+    monkeypatch.setattr("app.dependencies.runs.build_scheduling_tools", fake_build_tools)
     monkeypatch.setattr("app.dependencies.runs.build_dayboard_agent", fake_build_agent)
     settings = Settings(
         APP_MODEL_NAME="openai:gpt-test",
         DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
     )
-    session = SimpleNamespace()
+    session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
 
     first = build_run_execution_scope(
         session,
@@ -67,4 +79,5 @@ def test_run_execution_scope_creates_one_driver_per_run(monkeypatch) -> None:
         uuid4(),
         [],
     )
-    assert captured["session_lock"] is first.driver.session_lock
+    assert captured["tool_lock"] is first.driver.session_lock
+    assert first.driver.coordinator is first.coordinator

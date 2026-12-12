@@ -11,7 +11,6 @@ from north import ClarificationRequest
 from north.runtime import MemoryStreamBridge
 from structlog.testing import capture_logs
 
-from app.agent.budget import ProviderBudgetGuard
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import DayboardRunExecutionDriver
@@ -19,6 +18,7 @@ from app.agent.run_result_projection import extract_clarification_payload
 from app.core.config import Settings
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunStatus
+from app.services.provider_budget_service import ProviderBudgetService
 
 
 def test_clarification_state_uses_real_search_tool_candidates() -> None:
@@ -431,12 +431,10 @@ async def test_dayboard_driver_maps_north_clarification_result_to_platform_outco
         DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
     )
     driver = DayboardRunExecutionDriver(
-        unit_of_work=SimpleNamespace(events=SimpleNamespace(list_for_run=AsyncMock(return_value=[]))),
-        conversations=SimpleNamespace(),
-        runs=SimpleNamespace(),
-        budget_guard=ProviderBudgetGuard(settings),
+        coordinator=SimpleNamespace(restore_receipt_parts=AsyncMock(return_value=[])),
+        budget_guard=ProviderBudgetService(settings),
         provider_usage=SimpleNamespace(),
-        open_event_service=lambda: None,
+        persist_runtime_event=AsyncMock(),
         agent_factory=fake_agent_factory,
         model_name=settings.agent_model_name,
         stream_bridge=MemoryStreamBridge(),
@@ -490,12 +488,10 @@ async def test_dayboard_driver_logs_and_projects_failure(
         DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
     )
     driver = DayboardRunExecutionDriver(
-        unit_of_work=SimpleNamespace(events=SimpleNamespace(list_for_run=AsyncMock(return_value=[]))),
-        conversations=SimpleNamespace(),
-        runs=SimpleNamespace(),
-        budget_guard=ProviderBudgetGuard(settings),
+        coordinator=SimpleNamespace(restore_receipt_parts=AsyncMock(return_value=[])),
+        budget_guard=ProviderBudgetService(settings),
         provider_usage=SimpleNamespace(),
-        open_event_service=lambda: None,
+        persist_runtime_event=AsyncMock(),
         agent_factory=lambda context, run_id, compaction_hooks: object(),
         model_name=settings.agent_model_name,
         stream_bridge=MemoryStreamBridge(),

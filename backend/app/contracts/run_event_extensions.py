@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from app.domain.events import EventExtensionEnvelope
-
+from app.domain.runs import AgentRunEventCategory
 
 EVENT_EXTENSION_SCHEMA_VERSION = 1
 NORTH_MODEL_CALL_EVENT_KIND = "north.model-call"
 NORTH_TOOL_CALL_EVENT_KIND = "north.tool-call"
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectedRuntimeEvent:
+    event_type: str
+    category: AgentRunEventCategory
+    content: str
+    extension: EventExtensionEnvelope
 
 
 class ModelUsageEventPayload(BaseModel):

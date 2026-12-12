@@ -11,19 +11,21 @@ from north import CompactionHook, RunExecutor
 from north.runtime import StreamBridge
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.budget import ProviderBudgetGuard
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import (
     DayboardRunExecutionDriver,
     RunExecutorFactory,
 )
+from app.agent.tools import build_scheduling_tools
 from app.contracts.provider_usage_ports import ProviderUsageSettlementPort
 from app.core.config import Settings, get_settings
 from app.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
 from app.db.session import SessionLocal
-from app.dependencies.conversation_and_runs import build_run_coordinator, open_runtime_event_service
+from app.dependencies.conversation_and_runs import build_run_coordinator, persist_runtime_event
+from app.dependencies.scheduling import build_scheduling_tool_service
 from app.domain.identity import UserContext
+from app.services.provider_budget_service import ProviderBudgetService
 from app.services.run_execution_coordinator import RunExecutionCoordinator
 
 
@@ -38,7 +40,7 @@ def build_run_execution_scope(
     *,
     stream_bridge: StreamBridge,
     settings: Settings | None = None,
-    budget_guard: ProviderBudgetGuard | None = None,
+    budget_guard: ProviderBudgetService | None = None,
     provider_usage: ProviderUsageSettlementPort | None = None,
     checkpointer: object | None = None,
     executor_factory: RunExecutorFactory = RunExecutor,
@@ -53,26 +55,31 @@ def build_run_execution_scope(
         run_id: UUID,
         compaction_hooks: Sequence[CompactionHook],
     ) -> object:
+        service = build_scheduling_tool_service(
+            session,
+            context,
+            run_id,
+            session_lock=session_lock,
+            run_unit_of_work=coordinator.unit_of_work,
+        )
         return build_dayboard_agent(
             resolved_settings,
-            session=session,
+            tools=build_scheduling_tools(
+                service, clarification_candidates=clarification_candidates
+            ),
             context=context,
             run_id=run_id,
-            session_lock=session_lock,
             checkpointer=checkpointer,
             compaction_hooks=list(compaction_hooks),
             clarification_candidates=clarification_candidates,
-            run_unit_of_work=coordinator.unit_of_work,
         )
 
     driver = DayboardRunExecutionDriver(
         agent_factory=create_agent,
-        unit_of_work=coordinator.unit_of_work,
-        conversations=coordinator.conversations,
-        runs=coordinator.runs,
-        budget_guard=budget_guard or ProviderBudgetGuard(resolved_settings),
+        coordinator=coordinator,
+        budget_guard=budget_guard or ProviderBudgetService(resolved_settings),
         provider_usage=provider_usage or SqlAlchemyProviderUsageSettlement(SessionLocal),
-        open_event_service=open_runtime_event_service,
+        persist_runtime_event=persist_runtime_event,
         model_name=resolved_settings.agent_model_name,
         stream_bridge=stream_bridge,
         executor_factory=executor_factory,

@@ -2,27 +2,34 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-import json
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from app.services.conversation_service import ConversationService
 from app.domain.conversations import ConversationState
-from app.domain.pending_interaction import PendingInteraction
 from app.domain.identity import UserContext
 from app.domain.interactions import (
     CLARIFICATION_INTERACTION_TYPE,
     CLARIFICATION_SCHEMA_VERSION,
     CalendarEntryChoiceCandidate,
+    CalendarEntryChoiceOption,
+    CalendarEntryChoicePresentation,
     ClarificationConversationState,
     ClarificationInteractionView,
     ClarificationPayload,
     ClarificationPublicPayload,
     SuggestedChoiceCandidate,
+    SuggestedChoiceOption,
+    SuggestedChoicePresentation,
     TaskItemChoiceCandidate,
+    TaskItemChoiceOption,
+    TaskItemChoicePresentation,
 )
+from app.domain.pending_interaction import PendingInteraction
+from app.services.conversation_service import ConversationService
 
 
 class ClarificationStateError(ValueError):
@@ -39,6 +46,51 @@ class ResolvedClarificationChoice:
 class PendingClarification:
     interaction: PendingInteraction
     expires_at: datetime
+
+
+def build_clarification_payload(
+    candidates: Sequence[CalendarEntryChoiceCandidate | TaskItemChoiceCandidate],
+    options: Sequence[str],
+) -> ClarificationPayload:
+    if not candidates:
+        if not options:
+            return ClarificationPayload(response_kind="free_text")
+        choices = [
+            SuggestedChoiceCandidate(key=f"candidate_{index}", value=option, label=option)
+            for index, option in enumerate(options[:10], start=1)
+        ]
+        return ClarificationPayload(
+            response_kind="single_choice",
+            candidates=choices,
+            presentation=SuggestedChoicePresentation(
+                options=[
+                    SuggestedChoiceOption(key=choice.key, label=choice.label) for choice in choices
+                ]
+            ),
+        )
+    if isinstance(candidates[0], TaskItemChoiceCandidate):
+        return ClarificationPayload(
+            response_kind="task_choice",
+            candidates=list(candidates),
+            presentation=TaskItemChoicePresentation(
+                options=[
+                    TaskItemChoiceOption.model_validate(candidate.model_dump())
+                    for candidate in candidates
+                ]
+            ),
+        )
+    return ClarificationPayload(
+        response_kind="calendar_choice",
+        candidates=list(candidates),
+        presentation=CalendarEntryChoicePresentation(
+            options=[
+                CalendarEntryChoiceOption.model_validate(
+                    candidate.model_dump(exclude={"kind", "id", "row_version", "status"})
+                )
+                for candidate in candidates
+            ]
+        ),
+    )
 
 
 def public_conversation_state(

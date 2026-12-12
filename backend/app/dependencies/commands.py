@@ -5,12 +5,12 @@ from uuid import UUID
 
 from fastapi import Depends
 
-from app.agent.run_result_projection import project_run_failure
 from app.dependencies.conversation_and_runs import build_run_coordinator
 from app.dependencies.session import SessionDep
 from app.domain.identity import UserContext
 from app.services.clarification_service import ClarificationService
 from app.services.command_service import CommandService
+from app.services.run_service import project_run_failure
 
 
 def build_command_service(session: SessionDep) -> CommandService:

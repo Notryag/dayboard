@@ -17,7 +17,11 @@ from app.agent import build_scheduling_tools
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.run_result_projection import extract_clarification_payload
 from app.agent.tools import AgentCreateCalendarEntryInput
-from app.dependencies.scheduling import build_calendar_service, build_task_service
+from app.dependencies.scheduling import (
+    build_calendar_service,
+    build_scheduling_tool_service,
+    build_task_service,
+)
 from app.domain.identity import UserContext
 from app.models.calendar import CalendarEntryRow
 from app.models.tasks import TaskItemRow
@@ -38,10 +42,8 @@ async def test_search_binds_separate_clarification_candidate_sets(
         )
     await db_session.commit()
     binding = RunClarificationCandidates()
-    tools = build_scheduling_tools(
-        session=db_session, context=user_context, run_id=uuid4(),
-        clarification_candidates=binding,
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service, clarification_candidates=binding)
     search_name = "search_calendar_entries" if kind == "calendar" else "search_task_items"
     search = next(tool for tool in tools if tool.name == search_name)
     receipts = []
@@ -80,7 +82,8 @@ async def test_agent_search_reports_truncation_and_stable_order(
                                    end_time=timestamp + timedelta(hours=1))
                    if kind == "calendar" else TaskItemRow(**other_fields))
     await db_session.commit()
-    tools = build_scheduling_tools(session=db_session, context=user_context, run_id=uuid4())
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     name = "search_calendar_entries" if kind == "calendar" else "search_task_items"
     tool = next(item for item in tools if item.name == name)
     query = ({"local_start": "2026-09-10T00:00", "local_end": "2026-09-11T00:00"}
@@ -99,7 +102,8 @@ async def test_agent_scheduling_tool_schema_hides_trusted_context(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(session=db_session, context=user_context, run_id=uuid4())
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     search_entries = next(tool for tool in tools if tool.name == "search_calendar_entries")
     reschedule_entry = next(tool for tool in tools if tool.name == "reschedule_calendar_entry")
@@ -170,11 +174,8 @@ async def test_agent_scheduling_tools_inject_run_and_user_context(
     user_context: UserContext,
 ) -> None:
     run_id = uuid4()
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=run_id,
-    )
+    service = build_scheduling_tool_service(db_session, user_context, run_id)
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     create_task = next(tool for tool in tools if tool.name == "create_task_item")
 
@@ -261,11 +262,8 @@ async def test_agent_tool_message_splits_compact_content_from_full_artifact(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
 
     result = await create_entry.ainvoke(
@@ -309,11 +307,8 @@ async def test_empty_agent_searches_replace_list_tools(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     search_entries = next(tool for tool in tools if tool.name == "search_calendar_entries")
     create_task = next(tool for tool in tools if tool.name == "create_task_item")
@@ -341,11 +336,8 @@ async def test_agent_creates_and_searches_anytime_calendar_entry(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     search_entries = next(tool for tool in tools if tool.name == "search_calendar_entries")
 
@@ -378,11 +370,8 @@ async def test_agent_creates_calendar_entry_after_searched_anchor(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     search_entries = next(tool for tool in tools if tool.name == "search_calendar_entries")
     dance = await create_entry.ainvoke(
@@ -445,11 +434,8 @@ async def test_agent_search_and_reschedule_resolve_local_beijing_time(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     search_entries = next(tool for tool in tools if tool.name == "search_calendar_entries")
     reschedule_entry = next(tool for tool in tools if tool.name == "reschedule_calendar_entry")
@@ -491,11 +477,8 @@ async def test_agent_reschedule_duration_uses_local_receipt_without_utc(
     local_start = f"{tomorrow}T16:00"
     local_end = f"{tomorrow}T17:00"
 
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     search_entries = next(tool for tool in tools if tool.name == "search_calendar_entries")
     reschedule_entry = next(tool for tool in tools if tool.name == "reschedule_calendar_entry")
@@ -528,11 +511,8 @@ async def test_agent_task_updates_status_without_time_fields(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_task = next(tool for tool in tools if tool.name == "create_task_item")
     search_tasks = next(tool for tool in tools if tool.name == "search_task_items")
     update_task = next(tool for tool in tools if tool.name == "update_task_item")
@@ -558,11 +538,8 @@ async def test_parallel_agent_tool_calls_are_serialized_on_shared_session(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    tools = build_scheduling_tools(
-        session=db_session,
-        context=user_context,
-        run_id=uuid4(),
-    )
+    service = build_scheduling_tool_service(db_session, user_context, uuid4())
+    tools = build_scheduling_tools(service)
     create_task = next(tool for tool in tools if tool.name == "create_task_item")
 
     first, second = await asyncio.gather(

@@ -12,8 +12,8 @@ from app.contracts.conversation_presentations import (
     build_dayboard_presentation,
     dayboard_presentation_parts,
 )
-from app.services.conversation_service import ConversationService
-from app.services.run_service import AgentRunService
+from app.contracts.execution_ports import RunExecutionDriver
+from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.domain.errors import RunNotFoundError
 from app.domain.events import build_interaction_state_event_extension
 from app.domain.execution import (
@@ -23,9 +23,9 @@ from app.domain.execution import (
 )
 from app.domain.identity import UserContext
 from app.domain.runs import TERMINAL_RUN_STATUSES, AgentRun, AgentRunStatus
-from app.contracts.execution_ports import RunExecutionDriver
-from app.contracts.run_unit_of_work import RunUnitOfWork
-
+from app.services.conversation_service import ConversationService
+from app.services.run_receipts import load_run_receipts, merge_receipt_parts
+from app.services.run_service import AgentRunService
 
 logger = structlog.get_logger(__name__)
 
@@ -39,6 +39,39 @@ class RunExecutionCoordinator:
             events=unit_of_work.events,
             states=unit_of_work.states,
         )
+
+    async def save_stream_results(
+        self, context: UserContext, run: AgentRun, parts: list[dict]
+    ) -> None:
+        try:
+            latest = await self.runs.get_run_for_update(context, run.id)
+            if latest is None or latest.status != AgentRunStatus.running:
+                raise asyncio.CancelledError()
+            await self.conversations.upsert_assistant_message(
+                context,
+                thread_id=run.thread_id,
+                run_id=run.id,
+                content="",
+                presentation=build_dayboard_presentation(parts),
+            )
+            await self.unit_of_work.commit()
+        except BaseException:
+            await self.unit_of_work.rollback()
+            raise
+
+    async def save_summary(self, context: UserContext, thread_id: UUID, summary: str) -> None:
+        try:
+            await self.conversations.update_summary(context, thread_id, summary)
+            await self.unit_of_work.commit()
+        except BaseException:
+            await self.unit_of_work.rollback()
+            raise
+
+    async def restore_receipt_parts(
+        self, context: UserContext, run_id: UUID, parts: list[dict]
+    ) -> list[dict]:
+        receipts = await load_run_receipts(self.unit_of_work.events, context, run_id)
+        return merge_receipt_parts(parts, receipts)
 
     async def read_stream_snapshot(
         self,

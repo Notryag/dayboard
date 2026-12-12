@@ -166,7 +166,7 @@ db/integrations ----> declared ports + domain
 
 ## 工具设计
 
-Agent 工具应当范围小且明确。
+Agent 工具应当范围小且明确。`agent/` 负责模型协议、工具声明和展示转换，不能直接导入数据库、ORM、Repository 或依赖组装模块。调度业务规则和事务由 Service 负责。
 
 优先：
 

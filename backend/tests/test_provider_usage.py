@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -11,7 +12,6 @@ from north import RuntimeEvent
 from north.runtime import MemoryStreamBridge
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.budget import ProviderBudgetEstimate, ProviderBudgetGuard
 from app.agent.run_execution import DayboardRunExecutionDriver
 from app.contracts.provider_usage_ports import (
     ProviderUsageAggregate,
@@ -29,6 +29,7 @@ from app.domain.identity import UserContext
 from app.domain.runs import AgentRunStatus
 from app.repositories.provider_usage_repository import ProviderUsageRepository
 from app.schemas.commands import CommandRequest
+from app.services.provider_budget_service import ProviderBudgetEstimate, ProviderBudgetService
 
 
 def _aggregate(
@@ -501,7 +502,7 @@ async def test_budget_reconciliation_failure_does_not_replace_completed_run(
         APP_MODEL_NAME="openai:gpt-test",
         DAYBOARD_PROVIDER_BUDGET_STORAGE_URL="memory://",
     )
-    budget_guard = ProviderBudgetGuard(settings)
+    budget_guard = ProviderBudgetService(settings)
 
     def fail_reconciliation(**kwargs):
         del kwargs
@@ -570,12 +571,10 @@ async def test_duplicate_settlement_reconciles_budget_only_once(
     provider_usage = IdempotentProviderUsage()
     budget_guard = RecordingBudgetGuard()
     driver = DayboardRunExecutionDriver(
-        unit_of_work=SimpleNamespace(),
-        conversations=SimpleNamespace(),
-        runs=SimpleNamespace(),
+        coordinator=SimpleNamespace(),
         budget_guard=budget_guard,
         provider_usage=provider_usage,
-        open_event_service=lambda: None,
+        persist_runtime_event=AsyncMock(),
         agent_factory=lambda context, run_id, compaction_hooks: object(),
         model_name="openai:gpt-test",
         stream_bridge=MemoryStreamBridge(),

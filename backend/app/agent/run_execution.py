@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
-from contextlib import AbstractAsyncContextManager
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 from uuid import UUID
 
+import structlog
 from langchain_core.messages import HumanMessage
 from north import (
     CompactionEvent,
@@ -19,32 +19,30 @@ from north import (
     RuntimeUsageAccumulator,
 )
 from north.runtime import RunManager, StreamBridge
-import structlog
 
-from app.services.conversation_service import ConversationService
-from app.services.run_service import AgentRunService
-from app.domain.execution import RunExecutionFailure, RunExecutionOutcomeKind
-from app.domain.identity import UserContext
-from app.domain.runs import AgentRun, AgentRunStatus
-from app.contracts.run_unit_of_work import RunUnitOfWork
-from app.contracts.execution_ports import RunCompletionCallback, RunFailureCallback
-from app.agent.budget import ProviderBudgetEstimate, ProviderBudgetGuard, RunModelBudget
+from app.agent.budget import ModelBudgetCallback
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.observability import project_runtime_event, public_runtime_activity
 from app.agent.presentation import project_runtime_stream_event
-from app.contracts.conversation_presentations import build_dayboard_presentation
-from app.services.run_receipts import load_run_receipts, merge_receipt_parts
+from app.agent.run_result_projection import project_run_result
+from app.contracts.conversation_presentations import merge_presentation_parts
+from app.contracts.execution_ports import RunCompletionCallback, RunFailureCallback
 from app.contracts.provider_usage_ports import (
     ProviderUsageAggregate,
     ProviderUsageCall,
     ProviderUsageSettlementPort,
 )
-from app.agent.run_result_projection import (
-    merge_presentation_parts,
-    project_run_failure,
-    project_run_result,
+from app.contracts.run_event_extensions import ProjectedRuntimeEvent
+from app.domain.execution import RunExecutionFailure, RunExecutionOutcomeKind
+from app.domain.identity import UserContext
+from app.domain.runs import AgentRun
+from app.services.provider_budget_service import (
+    ProviderBudgetEstimate,
+    ProviderBudgetService,
+    RunModelBudget,
 )
-
+from app.services.run_execution_coordinator import RunExecutionCoordinator
+from app.services.run_service import project_run_failure
 
 logger = structlog.get_logger(__name__)
 
@@ -67,12 +65,10 @@ class DayboardRunExecutionDriver:
     def __init__(
         self,
         *,
-        unit_of_work: RunUnitOfWork,
-        conversations: ConversationService,
-        runs: AgentRunService,
-        budget_guard: ProviderBudgetGuard,
+        coordinator: RunExecutionCoordinator,
+        budget_guard: ProviderBudgetService,
         provider_usage: ProviderUsageSettlementPort,
-        open_event_service: Callable[[], AbstractAsyncContextManager[AgentRunService]],
+        persist_runtime_event: Callable[[UserContext, AgentRun, ProjectedRuntimeEvent], Awaitable[None]],
         agent_factory: DayboardAgentFactory,
         model_name: str,
         stream_bridge: StreamBridge,
@@ -80,12 +76,10 @@ class DayboardRunExecutionDriver:
         session_lock: asyncio.Lock | None = None,
         clarification_candidates: RunClarificationCandidates | None = None,
     ) -> None:
-        self.unit_of_work = unit_of_work
-        self.conversations = conversations
-        self.runs = runs
+        self.coordinator = coordinator
         self.budget_guard = budget_guard
         self.provider_usage = provider_usage
-        self.open_event_service = open_event_service
+        self.persist_runtime_event = persist_runtime_event
         self.agent_factory = agent_factory
         self.model_name = model_name
         self.stream_bridge = stream_bridge
@@ -117,19 +111,7 @@ class DayboardRunExecutionDriver:
             if projected is None:
                 return
             async with runtime_event_lock:
-                async with self.open_event_service() as event_runs:
-                    latest = await event_runs.get_run(context, run.id)
-                    if latest is None or latest.status != AgentRunStatus.running:
-                        raise asyncio.CancelledError()
-                    await event_runs.append_progress(
-                        context,
-                        run.thread_id,
-                        run.id,
-                        event_type=projected.event_type,
-                        content=projected.content,
-                        extension=projected.extension,
-                        category=projected.category,
-                    )
+                await self.persist_runtime_event(context, run, projected)
             if projected.event_type in USER_VISIBLE_RUNTIME_EVENTS:
                 data: dict[str, Any] = {"content": projected.content}
                 activity = public_runtime_activity(projected)
@@ -156,21 +138,7 @@ class DayboardRunExecutionDriver:
             async with self.session_lock:
                 if not merge_presentation_parts(self.presentation_parts, projected_parts):
                     return
-                try:
-                    latest = await self.runs.get_run_for_update(context, run.id)
-                    if latest is None or latest.status != AgentRunStatus.running:
-                        raise asyncio.CancelledError()
-                    await self.conversations.upsert_assistant_message(
-                        context,
-                        thread_id=run.thread_id,
-                        run_id=run.id,
-                        content="",
-                        presentation=build_dayboard_presentation(self.presentation_parts),
-                    )
-                    await self.unit_of_work.commit()
-                except BaseException:
-                    await self.unit_of_work.rollback()
-                    raise
+                await self.coordinator.save_stream_results(context, run, self.presentation_parts)
 
         async def record_compaction(event: CompactionEvent) -> None:
             # LangChain's summary helper turns provider exceptions into text.
@@ -178,16 +146,7 @@ class DayboardRunExecutionDriver:
             if model_budget is not None and model_budget.rejected is not None:
                 raise model_budget.rejected
             async with self.session_lock:
-                try:
-                    await self.conversations.update_summary(
-                        context,
-                        run.thread_id,
-                        event.summary_text,
-                    )
-                    await self.unit_of_work.commit()
-                except BaseException:
-                    await self.unit_of_work.rollback()
-                    raise
+                await self.coordinator.save_summary(context, run.thread_id, event.summary_text)
             logger.info(
                 "dayboard.command.context_compacted",
                 run_id=str(run.id),
@@ -199,7 +158,9 @@ class DayboardRunExecutionDriver:
         async def complete_run(result: RuntimeExecutionResult) -> None:
             nonlocal terminal_callback_called
             async with self.session_lock:
-                await self._restore_receipts(context, run.id)
+                self.presentation_parts[:] = await self.coordinator.restore_receipt_parts(
+                    context, run.id, self.presentation_parts
+                )
                 outcome = project_run_result(
                     result,
                     run_id=run.id,
@@ -232,7 +193,9 @@ class DayboardRunExecutionDriver:
         async def fail_run(exc: Exception) -> None:
             nonlocal terminal_callback_called
             async with self.session_lock:
-                await self._restore_receipts(context, run.id)
+                self.presentation_parts[:] = await self.coordinator.restore_receipt_parts(
+                    context, run.id, self.presentation_parts
+                )
                 failure = self.failure_from_exception(exc)
                 transitioned = await on_failed(failure)
             terminal_callback_called = True
@@ -281,7 +244,7 @@ class DayboardRunExecutionDriver:
                 ),
                 graph_input={"messages": [HumanMessage(content=input_message)]},
                 config={
-                    "callbacks": [model_budget],
+                    "callbacks": [ModelBudgetCallback(model_budget)],
                     "recursion_limit": 64,
                     "configurable": {
                         "thread_id": str(run.thread_id),
@@ -322,10 +285,6 @@ class DayboardRunExecutionDriver:
 
     def failure_from_exception(self, exc: Exception) -> RunExecutionFailure:
         return project_run_failure(exc, presentation_parts=self.presentation_parts)
-
-    async def _restore_receipts(self, context: UserContext, run_id: UUID) -> None:
-        receipts = await load_run_receipts(self.unit_of_work.events, context, run_id)
-        self.presentation_parts[:] = merge_receipt_parts(self.presentation_parts, receipts)
 
     def _check_budget(
         self,
