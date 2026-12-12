@@ -1,21 +1,25 @@
 """Bind request-scoped services to their concrete stores."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.account_recovery_ports import PasswordResetMailer
 from app.core.config import Settings, get_settings
 from app.core.security import password_hasher
 from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
-from app.db.session import get_session, ping_database
+from app.db.session import ping_database
 from app.dependencies.commands import build_command_service
-from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
+from app.dependencies.conversation_and_runs import (
+    build_conversation_service,
+    build_run_coordinator,
+    build_run_service,
+)
 from app.dependencies.reminders import build_reminder_service
 from app.dependencies.scheduling import build_scheduling_service
+from app.dependencies.session import SessionDep, WriteSessionDep
 from app.integrations.audio_probe import PyavAudioMetadataProbe
 from app.integrations.email import SmtpPasswordResetMailer
 from app.repositories.account_recovery_repository import AccountRecoveryRepository
@@ -31,21 +35,7 @@ from app.services.run_service import AgentRunService
 from app.services.scheduling import SchedulingService
 from app.services.voice import VoiceTranscriptionService
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 AUDIO_METADATA_PROBE = PyavAudioMetadataProbe()
-
-
-async def get_write_session(session: SessionDep) -> AsyncIterator[AsyncSession]:
-    try:
-        yield session
-        await session.commit()
-    except BaseException:
-        await session.rollback()
-        raise
-
-
-# Surface commit failures before FastAPI sends a successful response.
-WriteSessionDep = Annotated[AsyncSession, Depends(get_write_session, scope="function")]
 
 
 def _auth(session: SessionDep, settings: Annotated[Settings, Depends(get_settings)]) -> AuthService:
@@ -76,36 +66,16 @@ def get_password_reset_mailer(
     )
 
 
-def _conversations(session: SessionDep) -> ConversationService:
-    return build_conversation_service(session)
-
-
 def _conversation_write(session: WriteSessionDep) -> ConversationService:
     return build_conversation_service(session)
 
 
-def _commands(session: SessionDep) -> CommandService:
-    return build_command_service(session)
-
-
-def _runs(session: SessionDep) -> AgentRunService:
-    return build_run_service(session)
-
-
 def _run_lifecycle(session: SessionDep) -> RunExecutionCoordinator:
-    return RunExecutionCoordinator(SqlAlchemyRunUnitOfWork(session))
-
-
-def _scheduling(session: SessionDep) -> SchedulingService:
-    return build_scheduling_service(session)
+    return build_run_coordinator(SqlAlchemyRunUnitOfWork(session))
 
 
 def _scheduling_write(session: WriteSessionDep) -> SchedulingService:
     return build_scheduling_service(session)
-
-
-def _reminders(session: SessionDep) -> ReminderService:
-    return build_reminder_service(session)
 
 
 def _reminder_write(session: WriteSessionDep) -> ReminderService:
@@ -122,14 +92,14 @@ def _database_ping(session: SessionDep) -> Callable[[], Awaitable[None]]:
 
 AuthServiceDep = Annotated[AuthService, Depends(_auth)]
 AccountRecoveryDep = Annotated[AccountRecoveryService, Depends(_account_recovery)]
-ConversationDep = Annotated[ConversationService, Depends(_conversations)]
+ConversationDep = Annotated[ConversationService, Depends(build_conversation_service)]
 ConversationWriteDep = Annotated[ConversationService, Depends(_conversation_write)]
-CommandDep = Annotated[CommandService, Depends(_commands)]
-RunDep = Annotated[AgentRunService, Depends(_runs)]
+CommandDep = Annotated[CommandService, Depends(build_command_service)]
+RunDep = Annotated[AgentRunService, Depends(build_run_service)]
 RunLifecycleDep = Annotated[RunExecutionCoordinator, Depends(_run_lifecycle)]
-SchedulingDep = Annotated[SchedulingService, Depends(_scheduling)]
+SchedulingDep = Annotated[SchedulingService, Depends(build_scheduling_service)]
 SchedulingWriteDep = Annotated[SchedulingService, Depends(_scheduling_write)]
-ReminderDep = Annotated[ReminderService, Depends(_reminders)]
+ReminderDep = Annotated[ReminderService, Depends(build_reminder_service)]
 ReminderWriteDep = Annotated[ReminderService, Depends(_reminder_write)]
 VoiceDep = Annotated[VoiceTranscriptionService, Depends(_voice)]
 DatabasePingDep = Annotated[Callable[[], Awaitable[None]], Depends(_database_ping)]

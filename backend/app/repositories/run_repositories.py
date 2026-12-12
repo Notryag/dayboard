@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import CursorResult, and_, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.conversations import ConversationRole
-from app.domain.errors import ActiveThreadRunError
+from app.domain.errors import ActiveThreadRunError, ConversationNotFoundError
 from app.domain.events import EventExtensionEnvelope
 from app.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from app.domain.identity import UserContext
@@ -215,19 +215,32 @@ class AgentRunRepository:
         context: UserContext,
         thread_id: UUID,
     ) -> AgentRun | None:
-        row = await self.session.scalar(
-            select(AgentRunRow)
-            .where(
-                AgentRunRow.user_id == context.user_id,
-                AgentRunRow.thread_id == thread_id,
-                AgentRunRow.status.in_((AgentRunStatus.queued.value, AgentRunStatus.running.value)),
-                AgentRunRow.deleted_at.is_(None),
+        # The partial unique index permits at most one active Run per thread.
+        result = await self.session.execute(
+            select(ConversationThreadRow.id, AgentRunRow)
+            .outerjoin(
+                AgentRunRow,
+                and_(
+                    AgentRunRow.thread_id == ConversationThreadRow.id,
+                    AgentRunRow.user_id == context.user_id,
+                    AgentRunRow.status.in_(
+                        (AgentRunStatus.queued.value, AgentRunStatus.running.value)
+                    ),
+                    AgentRunRow.deleted_at.is_(None),
+                ),
             )
-            .order_by(AgentRunRow.created_at.desc())
-            .limit(1)
+            .where(
+                ConversationThreadRow.id == thread_id,
+                ConversationThreadRow.user_id == context.user_id,
+                ConversationThreadRow.deleted_at.is_(None),
+            )
             .execution_options(populate_existing=True)
         )
-        return agent_run_from_row(row) if row else None
+        row = result.one_or_none()
+        if row is None:
+            raise ConversationNotFoundError("Conversation thread not found")
+        run = row[1]
+        return agent_run_from_row(run) if run is not None else None
 
     async def list_stale_running(self, *, updated_before: datetime) -> list[AgentRun]:
         result = await self.session.scalars(

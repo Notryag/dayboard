@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
 from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
 from app.domain.errors import ActiveThreadRunError
@@ -19,7 +18,7 @@ from app.domain.runs import AgentRunStatus
 from app.models.runs import AgentRunRow, IdempotencyKeyRow
 from app.repositories.run_repositories import AgentRunEventRepository, PostgresIdempotencyStore
 from app.services.clarifications import ClarificationService
-from app.services.command_submission_service import CommandSubmissionService
+from app.dependencies.commands import build_command_service
 from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 
 
@@ -350,7 +349,7 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
 ) -> None:
     conversations = build_conversation_service(db_session)
     runs = build_run_service(db_session)
-    submissions = CommandSubmissionService(SqlAlchemyRunUnitOfWork(db_session))
+    submissions = build_command_service(db_session).submissions
     thread = await conversations.create_thread(user_context, title="同一会话")
     source = await runs.create_run(
         user_context,

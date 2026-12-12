@@ -154,7 +154,7 @@ app.workers       arq Run and reminder jobs
 app.integrations  ASR and external provider adapters
 ```
 
-HTTP 功能沿 `api` → `services` → `repositories` 调用。Router 负责解析请求、调用 Service 和映射 HTTP 响应。Service 负责业务规则与操作顺序，调用组装层注入的具体 Repository。Repository 负责 SQL、ORM 映射、用户范围查询和行锁。ORM 模型放在 `models/`，HTTP 数据结构放在 `schemas/`。`dependencies/common.py` 通过 `Depends` 组装请求级 Service，并为普通写入口在发送响应前提交或在失败时回滚。只读入口使用独立的读依赖。
+HTTP 功能沿 `api` → `services` → `repositories` 调用。Router 负责解析请求、调用 Service 和映射 HTTP 响应。Service 负责业务规则与操作顺序，调用组装层注入的具体 Repository。Repository 负责 SQL、ORM 映射、用户范围查询和行锁。ORM 模型放在 `models/`，HTTP 数据结构放在 `schemas/`。`dependencies/common.py` 声明请求级 Service 依赖。HTTP、Worker 和 Agent 复用各功能的构造函数。`dependencies/session.py` 提供读写会话依赖，普通写入口在发送响应前提交或在失败时回滚。
 
 可信 `UserContext` 从普通 Bearer 会话或专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
 

@@ -9,6 +9,8 @@ from uuid import uuid4
 
 import pytest
 
+from app.dependencies.commands import build_submission_service
+from app.dependencies.conversation_and_runs import build_run_coordinator
 from app.services.command_submission_service import CommandSubmissionService
 from app.domain.conversations import (
     ConversationRole,
@@ -73,6 +75,10 @@ def _claim(context: UserContext, *, request_hash: str, created: bool) -> Idempot
         ),
         created=created,
     )
+
+
+def _submissions(unit_of_work) -> CommandSubmissionService:
+    return build_submission_service(build_run_coordinator(unit_of_work))
 
 
 def _unit_of_work():
@@ -147,7 +153,7 @@ def test_command_submission_commits_all_records_once() -> None:
         unit_of_work.threads.create.return_value = thread
         unit_of_work.runs.create.return_value = run
 
-        result = await CommandSubmissionService(unit_of_work).submit(
+        result = await _submissions(unit_of_work).submit(
             context,
             input_message=run.first_human_message,
             thread_title=thread.title,
@@ -179,7 +185,7 @@ def test_command_submission_reuses_matching_claim_without_new_records() -> None:
         unit_of_work.idempotency.claim.return_value = claim
         unit_of_work.runs.get.return_value = existing
 
-        result = await CommandSubmissionService(unit_of_work).submit(
+        result = await _submissions(unit_of_work).submit(
             context,
             input_message=existing.first_human_message,
             idempotency_key=claim.record.key,
@@ -207,7 +213,7 @@ def test_command_submission_rolls_back_conflicts_and_partial_writes() -> None:
             created=False,
         )
         with pytest.raises(IdempotencyConflictError):
-            await CommandSubmissionService(conflict_uow).submit(
+            await _submissions(conflict_uow).submit(
                 context,
                 input_message="记录今天的数据",
                 idempotency_key="request-1",
@@ -222,7 +228,7 @@ def test_command_submission_rolls_back_conflicts_and_partial_writes() -> None:
         failed_uow.runs.create.return_value = _run(context, thread.id)
         failed_uow.events.append.side_effect = RuntimeError("event append failed")
         with pytest.raises(RuntimeError, match="event append failed"):
-            await CommandSubmissionService(failed_uow).submit(
+            await _submissions(failed_uow).submit(
                 context,
                 input_message="记录今天的数据",
             )
@@ -242,7 +248,7 @@ def test_command_submission_consumes_interaction_in_the_creation_transaction() -
         unit_of_work.states.consume_interaction.return_value = SimpleNamespace(version=2)
         unit_of_work.runs.create.return_value = run
 
-        result = await CommandSubmissionService(unit_of_work).submit(
+        result = await _submissions(unit_of_work).submit(
             context,
             input_message="continue",
             thread_id=thread.id,
@@ -269,7 +275,7 @@ def test_command_submission_persists_distinct_trusted_execution_input() -> None:
         unit_of_work.threads.get.return_value = thread
         unit_of_work.runs.create.return_value = run
 
-        await CommandSubmissionService(unit_of_work).submit(
+        await _submissions(unit_of_work).submit(
             context,
             input_message='{"candidate_id":"trusted-id"}',
             conversation_message="选择候选案例",
@@ -296,7 +302,7 @@ def test_command_submission_rejects_an_archived_thread_before_writing() -> None:
         unit_of_work.threads.get.return_value = thread
 
         with pytest.raises(ConversationArchivedError):
-            await CommandSubmissionService(unit_of_work).submit(
+            await _submissions(unit_of_work).submit(
                 context,
                 input_message="记录今天的数据",
                 thread_id=thread.id,
@@ -320,7 +326,7 @@ def test_command_submission_rolls_back_when_interaction_compare_and_swap_fails()
         unit_of_work.states.consume_interaction.return_value = None
 
         with pytest.raises(InteractionConflictError):
-            await CommandSubmissionService(unit_of_work).submit(
+            await _submissions(unit_of_work).submit(
                 context,
                 input_message="continue",
                 thread_id=thread.id,
@@ -350,7 +356,7 @@ def test_command_submission_finds_an_idempotent_retry_before_reading_interaction
         unit_of_work.idempotency.get.return_value = record
         unit_of_work.runs.get.return_value = existing
 
-        result = await CommandSubmissionService(unit_of_work).find_existing(
+        result = await _submissions(unit_of_work).find_existing(
             context,
             idempotency_key=record.key,
             request_identity=request_identity,

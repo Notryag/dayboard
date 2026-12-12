@@ -25,7 +25,7 @@ from app.core.config import Settings, get_settings
 from app.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
 from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
-from app.dependencies.conversation_and_runs import open_runtime_event_service
+from app.dependencies.conversation_and_runs import build_run_coordinator, open_runtime_event_service
 from app.domain.identity import UserContext
 from app.services.run_execution_coordinator import RunExecutionCoordinator
 
@@ -78,7 +78,7 @@ def build_run_execution_scope(
     resolved_settings = settings or get_settings()
     session_lock = asyncio.Lock()
     unit_of_work = SqlAlchemyRunUnitOfWork(session)
-    coordinator = RunExecutionCoordinator(unit_of_work)
+    coordinator = build_run_coordinator(unit_of_work)
     clarification_candidates = RunClarificationCandidates()
     driver = DayboardRunExecutionDriver(
         unit_of_work=unit_of_work,

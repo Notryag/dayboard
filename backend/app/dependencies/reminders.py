@@ -1,7 +1,6 @@
 """Composition root for the Dayboard Reminder service."""
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.dependencies.session import SessionDep
 from app.repositories.reminder_repositories import (
     ReminderDeliveryRepository,
     ReminderSourceRepository,
@@ -9,7 +8,7 @@ from app.repositories.reminder_repositories import (
 from app.services.reminders import ReminderService
 
 
-def build_reminder_service(session: AsyncSession) -> ReminderService:
+def build_reminder_service(session: SessionDep) -> ReminderService:
     return ReminderService(
         ReminderDeliveryRepository(session),
         ReminderSourceRepository(session),

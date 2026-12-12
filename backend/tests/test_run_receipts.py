@@ -12,7 +12,7 @@ from app.dependencies.conversation_and_runs import build_conversation_service, b
 from app.models.runs import AgentRunEventRow, AgentRunRow
 from app.models.scheduling import TaskItemRow
 from app.repositories.run_repositories import AgentRunEventRepository
-from app.services.command_submission_service import CommandSubmissionService
+from app.dependencies.commands import build_submission_service
 from app.services.run_receipts import RECEIPT_EVENT, load_run_receipts
 from app.services.run_recovery import recover_stale_running_runs
 
@@ -129,7 +129,7 @@ async def test_model_failure_retains_committed_card_without_a_stream_event(
         ),
         executor_factory=fake_executor_factory(fail_after_write),
     )
-    submissions = CommandSubmissionService(scope.coordinator.unit_of_work)
+    submissions = build_submission_service(scope.coordinator)
     created = await submissions.submit(user_context, input_message="创建两个任务")
     with pytest.raises(RuntimeError, match="model disconnected"):
         await scope.coordinator.execute(user_context, created.run_id, scope.driver)

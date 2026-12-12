@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from uuid import UUID
 
 import structlog
@@ -38,19 +39,11 @@ TERMINAL_RUN_STATUSES = frozenset(
 logger = structlog.get_logger(__name__)
 
 
+@dataclass(kw_only=True)
 class RunExecutionCoordinator:
-    def __init__(self, unit_of_work: RunUnitOfWork) -> None:
-        self.unit_of_work = unit_of_work
-        self.runs = AgentRunService(unit_of_work.runs, unit_of_work.events)
-        self.conversations = ConversationService(
-            threads=unit_of_work.threads,
-            events=unit_of_work.events,
-            states=unit_of_work.states,
-        )
-
-    async def get_active_thread_run(self, context: UserContext, thread_id: UUID) -> AgentRun | None:
-        await self.conversations.require_thread(context, thread_id)
-        return await self.runs.get_active_thread_run(context, thread_id)
+    unit_of_work: RunUnitOfWork
+    runs: AgentRunService
+    conversations: ConversationService
 
     async def read_stream_snapshot(
         self,
@@ -157,6 +150,8 @@ class RunExecutionCoordinator:
             execution_input = await self.conversations.get_execution_input_for_run(context, run.id)
             if execution_input is None:
                 raise RuntimeError(f"Run {run.id} has no persisted human message")
+            # Reading the input starts another transaction after the running transition.
+            await self.unit_of_work.rollback()
             await driver.execute(
                 context,
                 run,

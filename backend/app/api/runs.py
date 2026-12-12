@@ -52,7 +52,7 @@ async def get_run(
 @router.get("/api/threads/{thread_id}/active-run", response_model=AgentRun | None)
 async def get_active_thread_run(
     thread_id: UUID,
-    service: RunLifecycleDep,
+    service: RunDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> AgentRun | None:
     return await service.get_active_thread_run(user_context, thread_id)

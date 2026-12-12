@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from app.services.conversation_service import ConversationService
@@ -14,18 +15,14 @@ from app.domain.identity import UserContext
 from app.contracts.run_unit_of_work import RunUnitOfWork
 
 
+@dataclass(kw_only=True)
 class CommandSubmissionService:
     """Create an idempotent Run and its durable conversation input atomically."""
 
-    def __init__(self, unit_of_work: RunUnitOfWork) -> None:
-        self.unit_of_work = unit_of_work
-        self.conversations = ConversationService(
-            threads=unit_of_work.threads,
-            events=unit_of_work.events,
-            states=unit_of_work.states,
-        )
-        self.runs = AgentRunService(unit_of_work.runs, unit_of_work.events)
-        self.idempotency = IdempotencyService(unit_of_work.idempotency)
+    unit_of_work: RunUnitOfWork
+    runs: AgentRunService
+    conversations: ConversationService
+    idempotency: IdempotencyService
 
     async def find_existing(
         self,

@@ -131,7 +131,7 @@ domain
 
 - **用途：** 从 settings 和 concrete adapters 构造完整的 API 与 Worker scopes。
 - **负责：** 仅 dependency wiring。
-- **公共契约：** `dependencies/common.py` 统一组装 Router 所需的请求级 Service，Worker 使用对应功能的组装入口。
+- **公共契约：** `dependencies/common.py` 声明 Router 所需的请求级 Service 依赖，`dependencies/session.py` 管理 HTTP 会话依赖。命令提交、澄清与执行在同一次请求中复用会话和 Run 服务。
 - **允许的依赖：** 构造所需的所有 concrete outer implementations。
 - **禁止的依赖：** product decisions 或重复 workflows。
 - **事务所有者：** 普通 HTTP 写操作在写依赖退出时提交，异常时回滚。需要在用例过程中提交的流程由 Service 或 Repository 控制。
