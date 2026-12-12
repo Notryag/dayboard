@@ -26,11 +26,12 @@ function isScheduleOperation(value: unknown): value is ScheduleResultPart["opera
     && scheduleOperations.has(value as ScheduleResultPart["operation"]);
 }
 
-type TerminalEvent =
-  | { type: "completed"; content: string | null; parts?: ScheduleResultPart[] }
-  | { type: "failed"; content: string | null; parts?: ScheduleResultPart[] }
-  | { type: "cancelled"; content: string | null; parts?: ScheduleResultPart[] }
-  | { type: "clarification"; content: string | null; parts?: ScheduleResultPart[] };
+type TerminalEvent = {
+  type: "completed" | "failed" | "cancelled" | "clarification";
+  content: string | null;
+  parts?: ScheduleResultPart[];
+  suggestions?: string[];
+};
 
 export type RunEvent =
   | { type: "assistant_delta"; delta: string }
@@ -170,6 +171,10 @@ export function parseRunEvent(eventName: string, rawData: string, locale: Locale
       type: terminalType,
       content: typeof value.content === "string" ? value.content : null,
       parts: terminalParts(value),
+      ...(terminalType === "clarification" && Array.isArray(value.suggestions)
+        && value.suggestions.every((item) => typeof item === "string" && item.trim())
+        ? { suggestions: value.suggestions }
+        : {}),
     } as TerminalEvent;
   }
   throw new Error(`Invalid payload for Run event: ${eventName}`);

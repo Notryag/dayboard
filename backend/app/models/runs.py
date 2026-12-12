@@ -21,6 +21,17 @@ from app.models.base import Base, TimestampMixin
 class AgentRunRow(TimestampMixin, Base):
     __tablename__ = "agent_runs"
     __table_args__ = (
+        Index(
+            "uq_agent_runs_user_key",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "(idempotency_key IS NULL) = (request_hash IS NULL)",
+            name="ck_agent_runs_request_identity",
+        ),
         Index("ix_agent_runs_user_thread_created", "user_id", "thread_id", "created_at"),
         Index("ix_agent_runs_user_created", "user_id", "created_at"),
         Index(
@@ -36,6 +47,8 @@ class AgentRunRow(TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     thread_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     status: Mapped[str] = mapped_column(String(40), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(200))
+    request_hash: Mapped[str | None] = mapped_column(String(64))
     model_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     error: Mapped[str | None] = mapped_column(String(4000), nullable=True)
     message_count: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
@@ -101,30 +114,6 @@ class AgentRunEventRow(Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-    )
-
-
-class IdempotencyKeyRow(Base):
-    __tablename__ = "idempotency_keys"
-    __table_args__ = (
-        Index(
-            "uq_idempotency_keys_user_key",
-            "user_id",
-            "key",
-            unique=True,
-        ),
-        Index("ix_idempotency_keys_user_run", "run_id"),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    key: Mapped[str] = mapped_column(String(200), nullable=False)
-    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

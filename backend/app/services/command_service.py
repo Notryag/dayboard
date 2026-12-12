@@ -3,15 +3,13 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import structlog
 
 from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.domain.commands import CommandSubmission
 from app.domain.conversations import ConversationRole
-from app.domain.errors import IdempotencyConflictError, IdempotencyTargetNotFoundError
-from app.domain.idempotency import IdempotencyRecord
 from app.domain.identity import UserContext
 from app.schemas.commands import CommandRequest
 from app.services.clarification_service import ClarificationService
@@ -78,26 +76,10 @@ class CommandService:
         enqueue: Callable[[UUID], Awaitable[None]] | None = None,
     ) -> CommandSubmission:
         request_identity = f"{thread_id}:clarification:{state_version}:{option_key}"
-        if idempotency_key is not None:
-            existing = await self.find_existing(
-                context,
-                idempotency_key=idempotency_key,
-                request_identity=request_identity,
-            )
-            if existing is not None:
-                return existing
-
-        choice = await self.clarifications.resolve_choice(
-            context,
-            thread_id=thread_id,
-            state_version=state_version,
-            option_key=option_key,
-        )
         creation = await self.submit(
             context,
-            input_message=choice.agent_message,
+            option_key=option_key,
             thread_id=thread_id,
-            conversation_message=choice.display_message,
             idempotency_key=idempotency_key,
             request_identity=request_identity if idempotency_key is not None else None,
             consume_interaction_version=state_version,
@@ -116,7 +98,8 @@ class CommandService:
         self,
         context: UserContext,
         *,
-        input_message: str,
+        input_message: str | None = None,
+        option_key: str | None = None,
         thread_id: UUID | None = None,
         thread_title: str | None = None,
         conversation_message: str | None = None,
@@ -125,22 +108,36 @@ class CommandService:
         consume_interaction_version: int | None = None,
     ) -> CommandSubmission:
         try:
-            run_id: UUID | None = None
+            request_hash = None
             if idempotency_key is not None:
                 if request_identity is None:
                     raise ValueError("request_identity is required with an idempotency key")
                 request_hash = _request_hash(request_identity)
-                claim = await self.unit_of_work.idempotency.claim(
-                    context,
-                    key=idempotency_key,
-                    request_hash=request_hash,
-                    run_id=uuid4(),
+                existing = await self.unit_of_work.runs.find_retry(
+                    context, key=idempotency_key, request_hash=request_hash
                 )
-                if not claim.created:
-                    existing = await self._existing_submission(context, claim.record, request_hash)
+                if existing is not None:
                     await self.unit_of_work.commit()
-                    return existing
-                run_id = claim.record.run_id
+                    return CommandSubmission(
+                        run_id=existing.id,
+                        status=existing.status,
+                        created=False,
+                        thread_id=existing.thread_id,
+                    )
+
+            if option_key is not None:
+                if thread_id is None or consume_interaction_version is None:
+                    raise ValueError("A clarification requires a thread and state version")
+                choice = await self.clarifications.resolve_choice(
+                    context,
+                    thread_id=thread_id,
+                    state_version=consume_interaction_version,
+                    option_key=option_key,
+                )
+                input_message = choice.agent_message
+                conversation_message = choice.display_message
+            if input_message is None:
+                raise ValueError("Missing command input")
 
             if thread_id is None:
                 thread = await self.conversations.create_thread(
@@ -158,12 +155,15 @@ class CommandService:
                     expected_version=consume_interaction_version,
                 )
 
-            display_message = input_message if conversation_message is None else conversation_message
+            display_message = (
+                input_message if conversation_message is None else conversation_message
+            )
             run = await self.runs.create_run(
                 context,
                 first_human_message=display_message,
                 thread_id=thread_id,
-                run_id=run_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
             )
             await self.conversations.append_message(
                 context,
@@ -189,41 +189,6 @@ class CommandService:
         except BaseException:
             await self.unit_of_work.rollback()
             raise
-
-    async def find_existing(
-        self,
-        context: UserContext,
-        *,
-        idempotency_key: str,
-        request_identity: str,
-    ) -> CommandSubmission | None:
-        # Resolve retries before reading a choice that may already be consumed.
-        try:
-            record = await self.unit_of_work.idempotency.get(context, key=idempotency_key)
-            existing = None
-            if record is not None:
-                existing = await self._existing_submission(
-                    context, record, _request_hash(request_identity)
-                )
-            await self.unit_of_work.commit()
-            return existing
-        except BaseException:
-            await self.unit_of_work.rollback()
-            raise
-
-    async def _existing_submission(
-        self, context: UserContext, record: IdempotencyRecord, request_hash: str
-    ) -> CommandSubmission:
-        if record.request_hash != request_hash:
-            raise IdempotencyConflictError(
-                "Idempotency-Key was already used for a different request"
-            )
-        run = await self.runs.get_run(context, record.run_id)
-        if run is None:
-            raise IdempotencyTargetNotFoundError("Idempotency key references a missing run")
-        return CommandSubmission(
-            run_id=run.id, status=run.status, created=False, thread_id=run.thread_id
-        )
 
     async def _dispatch(
         self,

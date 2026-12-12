@@ -174,6 +174,7 @@ function ChatHome() {
                 isSubmitting={isSubmitting}
                 messages={messages}
                 onChanged={handleScheduleChanged}
+                onSuggestion={(text) => void submitCommand(text)}
                 onClarificationChoice={(optionKey) => void chooseClarification(optionKey)}
                 onLoadOlderMessages={() => void loadOlderMessages()}
                 scrollRef={messagesRef}

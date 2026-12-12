@@ -59,6 +59,9 @@ class ScheduleResultPart(BaseModel):
 
 class DayboardPresentationPayload(BaseModel):
     parts: list[ScheduleResultPart] = Field(max_length=100)
+    suggestions: list[Annotated[str, Field(min_length=1, max_length=240)]] | None = Field(
+        default=None, max_length=10, exclude_if=lambda value: not value
+    )
 
     @model_validator(mode="after")
     def require_unique_entities(self) -> DayboardPresentationPayload:

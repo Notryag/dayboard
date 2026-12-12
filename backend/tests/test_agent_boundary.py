@@ -14,7 +14,7 @@ from structlog.testing import capture_logs
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import DayboardRunExecutionDriver
-from app.agent.run_result_projection import extract_clarification_payload
+from app.agent.run_result_projection import extract_clarification_payload, project_run_result
 from app.core.config import Settings
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunStatus
@@ -46,7 +46,9 @@ def test_clarification_state_uses_real_search_tool_candidates() -> None:
     ]
 
     binding = RunClarificationCandidates()
-    key = binding.register([presentation_parts[0]["item"]["value"]], has_more=False, kind="calendar")
+    key = binding.register(
+        [presentation_parts[0]["item"]["value"]], has_more=False, kind="calendar"
+    )
     binding.ask(question="选择哪一个？", candidate_set_key=key)
     payload = extract_clarification_payload(
         ClarificationRequest(question="选择哪一个？"),
@@ -64,28 +66,18 @@ def test_clarification_state_uses_real_search_tool_candidates() -> None:
     assert not hasattr(candidate, "user_id")
 
 
-def test_clarification_state_uses_agent_suggested_choices_without_search_results() -> None:
-    payload = extract_clarification_payload(
-        ClarificationRequest(
-            question="会议几点开始？",
-            response_kind="single_choice",
-            options=("09:00", "14:00", "其他时间"),
-        ),
+def test_suggestions_belong_to_the_message_without_pending_state() -> None:
+    request = ClarificationRequest(
+        question="会议几点开始？",
+        response_kind="single_choice",
+        options=("09:00", "14:00", "其他时间"),
     )
+    outcome = project_run_result(
+        SimpleNamespace(clarification=request), run_id=uuid4(), presentation_parts=[]
+    )
+    assert outcome.interaction is None
+    assert outcome.presentation.payload["suggestions"] == list(request.options)
 
-    assert payload.response_kind == "single_choice"
-    assert [candidate.value for candidate in payload.candidates] == [
-        "09:00",
-        "14:00",
-        "其他时间",
-    ]
-    assert payload.presentation is not None
-    assert payload.presentation.type == "suggested_choice"
-    assert [option.label for option in payload.presentation.options] == [
-        "09:00",
-        "14:00",
-        "其他时间",
-    ]
 
 def test_build_dayboard_agent_uses_configured_model_name(monkeypatch) -> None:
     captured = {}
@@ -105,9 +97,7 @@ def test_build_dayboard_agent_uses_configured_model_name(monkeypatch) -> None:
         captured["plugins"] = plugins
         captured["summarization_enabled"] = config.summarization_enabled
         captured["summarization_summary_prompt"] = config.summarization_summary_prompt
-        captured["summarization_normal_trigger_tokens"] = (
-            config.summarization_normal_trigger_tokens
-        )
+        captured["summarization_normal_trigger_tokens"] = config.summarization_normal_trigger_tokens
         captured["summarization_emergency_trigger_tokens"] = (
             config.summarization_emergency_trigger_tokens
         )
@@ -175,9 +165,7 @@ def test_build_dayboard_agent_attaches_trusted_northgate_metadata(
     )
 
     assert captured["model_headers"] == {
-        "Northgate-Metadata": (
-            f'{{"user_id":"{user_context.user_id}","run_id":"{run_id}"}}'
-        )
+        "Northgate-Metadata": (f'{{"user_id":"{user_context.user_id}","run_id":"{run_id}"}}')
     }
 
 
@@ -259,9 +247,7 @@ def test_build_dayboard_agent_keeps_non_canary_user_on_default_connection(
         APP_MODEL_NAME="openai:gpt-test",
         DAYBOARD_NORTHGATE_BASE_URL="http://northgate:8080/v1/gateways/dayboard/openai",
         DAYBOARD_NORTHGATE_APPLICATION_KEY="northgate-key",
-        DAYBOARD_NORTHGATE_CANARY_USER_IDS=(
-            "00000000-0000-0000-0000-000000000099"
-        ),
+        DAYBOARD_NORTHGATE_CANARY_USER_IDS=("00000000-0000-0000-0000-000000000099"),
     )
 
     build_dayboard_agent(
@@ -354,7 +340,6 @@ def test_build_dayboard_agent_does_not_duplicate_clarification_tool(monkeypatch)
         Settings(APP_MODEL_NAME="openai:gpt-test"),
         tools=[ask_clarification],
     )
-
 
 
 def test_build_dayboard_agent_rejects_trusted_context_in_tool_schema() -> None:
@@ -452,8 +437,7 @@ async def test_dayboard_driver_maps_north_clarification_result_to_platform_outco
     assert built["context"] == user_context
     assert built["run_id"] == run_id
     assert outcomes[0].result_message == "几点开始？"
-    assert outcomes[0].interaction is not None
-    assert outcomes[0].interaction.source_run_id == run_id
+    assert outcomes[0].interaction is None
 
 
 async def test_dayboard_driver_logs_and_projects_failure(

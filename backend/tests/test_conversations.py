@@ -343,14 +343,15 @@ async def test_clarification_outcome_is_persisted_before_terminal_stream(
 
     assert run is not None
     assert run.status == AgentRunStatus.needs_clarification
-    assert state is not None and state.interaction is not None
-    assert state.interaction.source_run_id == created.run_id
+    assert state is None
     assert messages[-1].content == "上午还是下午？"
+    assert messages[-1].presentation.payload["suggestions"] == ["上午", "下午"]
     assert events[-1].event_type == "message.ai"
     assert events[-2].event_type == "run.needs_clarification"
-    assert events[-2].extension is not None
-    assert events[-2].extension.kind == "agent-platform.interaction-state"
-    assert events[-2].extension.payload == {"state_version": state.version}
+    assert events[-2].extension is None
+    assert run_stream.events[-1][2]["suggestions"] == ["上午", "下午"]
+    _, snapshot = await scope.coordinator.read_stream_snapshot(user_context, created.run_id)
+    assert snapshot["suggestions"] == ["上午", "下午"]
     assert [event_type for _, event_type, _ in run_stream.events] == ["clarification_requested"]
 
 

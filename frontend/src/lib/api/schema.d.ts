@@ -978,6 +978,8 @@ export interface components {
         DayboardPresentationPayload: {
             /** Parts */
             parts: components["schemas"]["ScheduleResultPart"][];
+            /** Suggestions */
+            suggestions?: string[] | null;
         };
         /** EventExtensionEnvelope */
         EventExtensionEnvelope: {

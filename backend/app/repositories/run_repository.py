@@ -2,17 +2,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any, cast
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from sqlalchemy import CursorResult, and_, delete, func, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import CursorResult, and_, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.conversations import ConversationRole
-from app.domain.errors import ActiveThreadRunError, ConversationNotFoundError
+from app.domain.errors import (
+    ActiveThreadRunError,
+    ConversationNotFoundError,
+    IdempotencyConflictError,
+    IdempotencyTargetNotFoundError,
+)
 from app.domain.events import EventExtensionEnvelope
-from app.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from app.domain.identity import UserContext
 from app.domain.runs import (
     TERMINAL_RUN_STATUSES,
@@ -22,7 +25,7 @@ from app.domain.runs import (
     AgentRunStatus,
 )
 from app.models.conversations import ConversationThreadRow
-from app.models.runs import AgentRunEventRow, AgentRunRow, IdempotencyKeyRow
+from app.models.runs import AgentRunEventRow, AgentRunRow
 
 ACTIVE_THREAD_RUN_CONSTRAINT = "uq_agent_runs_active_thread"
 
@@ -80,17 +83,6 @@ def agent_run_event_from_row(row: AgentRunEventRow) -> AgentRunEvent:
     )
 
 
-def idempotency_record_from_row(row: IdempotencyKeyRow) -> IdempotencyRecord:
-    return IdempotencyRecord(
-        id=row.id,
-        user_id=row.user_id,
-        key=row.key,
-        request_hash=row.request_hash,
-        run_id=row.run_id,
-        created_at=row.created_at,
-    )
-
-
 class AgentRunRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -101,15 +93,17 @@ class AgentRunRepository:
         *,
         thread_id: UUID,
         status: AgentRunStatus = AgentRunStatus.queued,
-        run_id: UUID | None = None,
+        idempotency_key: str | None = None,
+        request_hash: str | None = None,
         model_name: str | None = None,
         first_human_message: str | None = None,
     ) -> AgentRun:
         row = AgentRunRow(
-            id=run_id or uuid4(),
             user_id=context.user_id,
             thread_id=thread_id,
             status=status.value,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
             model_name=model_name,
             message_count=1 if first_human_message else 0,
             first_human_message=first_human_message,
@@ -259,62 +253,33 @@ class AgentRunRepository:
         )
         return [agent_run_from_row(row) for row in result]
 
-
-class PostgresIdempotencyStore:
-    def __init__(self, session: AsyncSession) -> None:
-        self.session = session
-
-    async def get(
-        self,
-        context: UserContext,
-        *,
-        key: str,
-    ) -> IdempotencyRecord | None:
+    async def find_retry(
+        self, context: UserContext, *, key: str, request_hash: str
+    ) -> AgentRun | None:
+        # Serialize retries before creating a thread or consuming a clarification.
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"{context.user_id}:{key}", 0)))
+        )
         row = await self.session.scalar(
-            select(IdempotencyKeyRow).where(
-                IdempotencyKeyRow.user_id == context.user_id,
-                IdempotencyKeyRow.key == key,
-            )
+            select(AgentRunRow)
+            .where(AgentRunRow.user_id == context.user_id, AgentRunRow.idempotency_key == key)
+            .execution_options(populate_existing=True)
         )
-        return idempotency_record_from_row(row) if row else None
+        if row is None:
+            return None
+        if row.request_hash != request_hash:
+            raise IdempotencyConflictError(
+                "Idempotency-Key was already used for a different request"
+            )
+        if row.deleted_at is not None:
+            raise IdempotencyTargetNotFoundError("Idempotency key references a missing run")
+        return agent_run_from_row(row)
 
-    async def claim(
-        self,
-        context: UserContext,
-        *,
-        key: str,
-        request_hash: str,
-        run_id: UUID,
-    ) -> IdempotencyClaim:
-        statement = (
-            insert(IdempotencyKeyRow)
-            .values(
-                user_id=context.user_id,
-                key=key,
-                request_hash=request_hash,
-                run_id=run_id,
-            )
-            .on_conflict_do_nothing(
-                index_elements=["user_id", "key"],
-            )
-            .returning(IdempotencyKeyRow)
-        )
-        created = (await self.session.execute(statement)).scalar_one_or_none()
-        if created is not None:
-            return IdempotencyClaim(record=idempotency_record_from_row(created), created=True)
-        existing = await self.session.scalar(
-            select(IdempotencyKeyRow).where(
-                IdempotencyKeyRow.user_id == context.user_id,
-                IdempotencyKeyRow.key == key,
-            )
-        )
-        if existing is None:
-            raise RuntimeError("Idempotency key claim was not persisted")
-        return IdempotencyClaim(record=idempotency_record_from_row(existing), created=False)
-
-    async def delete_created_before(self, cutoff: datetime) -> int:
+    async def clear_expired_keys(self, cutoff: datetime) -> int:
         result = await self.session.execute(
-            delete(IdempotencyKeyRow).where(IdempotencyKeyRow.created_at < cutoff)
+            update(AgentRunRow)
+            .where(AgentRunRow.idempotency_key.is_not(None), AgentRunRow.created_at < cutoff)
+            .values(idempotency_key=None, request_hash=None, updated_at=AgentRunRow.updated_at)
         )
         return int(cast(CursorResult[Any], result).rowcount or 0)
 

@@ -52,6 +52,7 @@ export function persistedMessage(message: ConversationMessage, locale: Locale = 
     }).format(new Date(message.created_at)),
     runId: message.run_id,
     parts: parseScheduleResultParts(message.presentation?.payload.parts),
+    suggestions: message.presentation?.payload.suggestions ?? undefined,
   };
 }
 

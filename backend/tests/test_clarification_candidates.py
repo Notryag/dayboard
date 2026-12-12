@@ -49,7 +49,9 @@ def test_task_choice_uses_its_search_snapshot_after_other_searches():
     key = binding.register(tasks, has_more=False, kind="task")
     binding.register([snapshot("周报会议")], has_more=False, kind="calendar")
     binding.ask(question="哪个周报任务？", candidate_set_key=key)
-    payload = extract_clarification_payload(ClarificationRequest(question="哪个周报任务？"), binding)
+    payload = extract_clarification_payload(
+        ClarificationRequest(question="哪个周报任务？"), binding
+    )
     assert payload.response_kind == "task_choice"
     assert [str(candidate.id) for candidate in payload.candidates] == [row["id"] for row in tasks]
     assert all(candidate.row_version == 4 for candidate in payload.candidates)
@@ -67,22 +69,29 @@ def test_task_choice_uses_its_search_snapshot_after_other_searches():
 async def test_task_choice_restores_persisted_snapshot_without_run_local_state():
     binding = RunClarificationCandidates()
     task_id = uuid4()
-    key = binding.register([
-        {"id": str(task_id), "row_version": 7, "title": "整理周报", "status": "open"}
-    ], has_more=False, kind="task")
+    key = binding.register(
+        [{"id": str(task_id), "row_version": 7, "title": "整理周报", "status": "open"}],
+        has_more=False,
+        kind="task",
+    )
     binding.ask(question="哪个任务？", candidate_set_key=key)
     payload = extract_clarification_payload(ClarificationRequest(question="哪个任务？"), binding)
-    pending = ClarificationService.build_pending(run_id=uuid4(), question="哪个任务？", payload=payload)
+    pending = ClarificationService.build_pending(
+        run_id=uuid4(), question="哪个任务？", payload=payload
+    )
     # Exercise the persisted JSON boundary, with the original Run scope discarded.
     persisted_payload = ClarificationPayload.model_validate_json(payload.model_dump_json())
-    restored_interaction = pending.interaction.model_copy(update={
-        "payload": persisted_payload.model_dump(mode="json")
-    })
+    restored_interaction = pending.interaction.model_copy(
+        update={"payload": persisted_payload.model_dump(mode="json")}
+    )
     binding.reset()
     thread_id = uuid4()
     state = SimpleNamespace(
-        thread_id=thread_id, interaction=restored_interaction, version=3,
-        expires_at=datetime.now(UTC) + timedelta(days=1), updated_at=datetime.now(UTC),
+        thread_id=thread_id,
+        interaction=restored_interaction,
+        version=3,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+        updated_at=datetime.now(UTC),
     )
     conversations = AsyncMock(spec=ConversationService)
     conversations.get_state.return_value = state
@@ -91,7 +100,10 @@ async def test_task_choice_restores_persisted_snapshot_without_run_local_state()
     assert public.interaction.payload.presentation.type == "task_item_choice"
     assert str(task_id) not in public.model_dump_json()
     resolved = await ClarificationService(conversations).resolve_choice(
-        context, thread_id=thread_id, state_version=3, option_key="candidate_1",
+        context,
+        thread_id=thread_id,
+        state_version=3,
+        option_key="candidate_1",
     )
     assert str(task_id) in resolved.agent_message
     assert '"row_version": 7' in resolved.agent_message
@@ -105,8 +117,7 @@ def test_free_text_and_suggested_choices_do_not_inherit_search_candidates():
     binding.ask(question="哪场会议？", candidate_set_key=key)
     binding.ask(question="体检哪天？")
     payload = extract_clarification_payload(ClarificationRequest(question="体检哪天？"), binding)
-    assert payload.response_kind == "free_text"
-    assert payload.candidates == []
+    assert payload is None
     binding.ask(question="几点？", response_kind="single_choice", options=["九点", "十点"])
     payload = extract_clarification_payload(
         ClarificationRequest(
@@ -114,7 +125,7 @@ def test_free_text_and_suggested_choices_do_not_inherit_search_candidates():
         ),
         binding,
     )
-    assert payload.response_kind == "single_choice"
+    assert payload is None
 
 
 def test_foreign_run_keys_fail_closed_and_can_recover_with_new_search():
@@ -133,9 +144,12 @@ def test_foreign_run_keys_fail_closed_and_can_recover_with_new_search():
 @pytest.mark.parametrize("count,has_more", [(0, False), (11, False), (2, True)])
 def test_incomplete_or_oversized_sets_are_not_selectable(count, has_more):
     binding = RunClarificationCandidates()
-    assert binding.register(
-        [snapshot(str(i)) for i in range(count)], has_more=has_more, kind="calendar"
-    ) is None
+    assert (
+        binding.register(
+            [snapshot(str(i)) for i in range(count)], has_more=has_more, kind="calendar"
+        )
+        is None
+    )
 
 
 def test_north_tracks_custom_tool_and_projection_persists_selected_candidates():
@@ -179,7 +193,8 @@ def test_unrelated_presentation_cannot_create_choices():
             }
         ],
     )
-    assert outcome.interaction.payload["response_kind"] == "free_text"
+    assert outcome.interaction is None
+    assert "suggestions" not in outcome.presentation.payload
 
 
 def test_selected_set_cannot_be_attached_to_a_different_question():

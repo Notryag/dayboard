@@ -22,7 +22,6 @@ from app.domain.errors import (
     IdempotencyConflictError,
     InteractionConflictError,
 )
-from app.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
 
@@ -60,20 +59,6 @@ def _run(context: UserContext, thread_id, run_id=None) -> AgentRun:
         first_human_message="记录今天的数据",
         created_at=now,
         updated_at=now,
-    )
-
-
-def _claim(context: UserContext, *, request_hash: str, created: bool) -> IdempotencyClaim:
-    return IdempotencyClaim(
-        record=IdempotencyRecord(
-            id=uuid4(),
-            user_id=context.user_id,
-            key="request-1",
-            request_hash=request_hash,
-            run_id=uuid4(),
-            created_at=datetime.now(UTC),
-        ),
-        created=created,
     )
 
 
@@ -121,6 +106,7 @@ def _unit_of_work():
             clear_interaction=AsyncMock(),
         ),
         runs=SimpleNamespace(
+            find_retry=AsyncMock(return_value=None),
             create=AsyncMock(),
             transition_status=AsyncMock(),
             get=AsyncMock(),
@@ -138,10 +124,6 @@ def _unit_of_work():
             list_messages_for_thread=AsyncMock(),
             list_message_page_for_thread=AsyncMock(),
         ),
-        idempotency=SimpleNamespace(
-            get=AsyncMock(),
-            claim=AsyncMock(),
-        ),
         commit=AsyncMock(),
         rollback=AsyncMock(),
     )
@@ -152,9 +134,7 @@ def test_command_submission_commits_all_records_once() -> None:
         context = _context()
         unit_of_work = _unit_of_work()
         thread = _thread(context)
-        claim = _claim(context, request_hash="unused-for-new-claim", created=True)
-        run = _run(context, thread.id, claim.record.run_id)
-        unit_of_work.idempotency.claim.return_value = claim
+        run = _run(context, thread.id)
         unit_of_work.threads.create.return_value = thread
         unit_of_work.runs.create.return_value = run
 
@@ -162,10 +142,14 @@ def test_command_submission_commits_all_records_once() -> None:
             context,
             input_message=run.first_human_message,
             thread_title=thread.title,
-            idempotency_key=claim.record.key,
+            idempotency_key="request-1",
             request_identity="new:request",
         )
 
+        assert (
+            unit_of_work.runs.create.await_args.kwargs["request_hash"]
+            == sha256(b"new:request").hexdigest()
+        )
         assert result.created
         assert result.run_id == run.id
         unit_of_work.events.append.assert_awaited_once()
@@ -181,19 +165,13 @@ def test_command_submission_reuses_matching_claim_without_new_records() -> None:
         context = _context()
         unit_of_work = _unit_of_work()
         request_identity = "thread:request"
-        claim = _claim(
-            context,
-            request_hash=sha256(request_identity.encode("utf-8")).hexdigest(),
-            created=False,
-        )
-        existing = _run(context, uuid4(), claim.record.run_id)
-        unit_of_work.idempotency.claim.return_value = claim
-        unit_of_work.runs.get.return_value = existing
+        existing = _run(context, uuid4())
+        unit_of_work.runs.find_retry.return_value = existing
 
         result = await _commands(unit_of_work).submit(
             context,
             input_message=existing.first_human_message,
-            idempotency_key=claim.record.key,
+            idempotency_key="request-1",
             request_identity=request_identity,
         )
 
@@ -212,11 +190,7 @@ def test_command_submission_rolls_back_conflicts_and_partial_writes() -> None:
     async def scenario() -> None:
         context = _context()
         conflict_uow = _unit_of_work()
-        conflict_uow.idempotency.claim.return_value = _claim(
-            context,
-            request_hash="different-request",
-            created=False,
-        )
+        conflict_uow.runs.find_retry.side_effect = IdempotencyConflictError("different request")
         with pytest.raises(IdempotencyConflictError):
             await _commands(conflict_uow).submit(
                 context,
@@ -301,9 +275,7 @@ def test_command_submission_rejects_an_archived_thread_before_writing() -> None:
     async def scenario() -> None:
         context = _context()
         unit_of_work = _unit_of_work()
-        thread = _thread(context).model_copy(
-            update={"status": ConversationThreadStatus.archived}
-        )
+        thread = _thread(context).model_copy(update={"status": ConversationThreadStatus.archived})
         unit_of_work.threads.get.return_value = thread
 
         with pytest.raises(ConversationArchivedError):
@@ -351,27 +323,21 @@ def test_command_submission_finds_an_idempotent_retry_before_reading_interaction
     async def scenario() -> None:
         context = _context()
         unit_of_work = _unit_of_work()
-        request_identity = "thread:clarification:1:candidate_1"
-        record = _claim(
+        existing = _run(context, uuid4())
+        unit_of_work.runs.find_retry.return_value = existing
+        result = await _commands(unit_of_work).create_or_get_clarification_run(
             context,
-            request_hash=sha256(request_identity.encode("utf-8")).hexdigest(),
-            created=False,
-        ).record
-        existing = _run(context, uuid4(), record.run_id)
-        unit_of_work.idempotency.get.return_value = record
-        unit_of_work.runs.get.return_value = existing
-
-        result = await _commands(unit_of_work).find_existing(
-            context,
-            idempotency_key=record.key,
-            request_identity=request_identity,
+            thread_id=existing.thread_id,
+            state_version=1,
+            option_key="candidate_1",
+            idempotency_key="request-1",
         )
 
         assert result is not None
         assert not result.created
         assert result.run_id == existing.id
         unit_of_work.states.get.assert_not_awaited()
-        unit_of_work.idempotency.claim.assert_not_awaited()
+        unit_of_work.runs.create.assert_not_awaited()
         unit_of_work.commit.assert_awaited_once()
 
     asyncio.run(scenario())

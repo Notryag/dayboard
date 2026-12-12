@@ -35,6 +35,7 @@ export type TaskItem = {
 export type RunSpec = {
   events: Array<{ type: string; data: Json }>;
   persistedText?: string;
+  suggestions?: string[];
   parts?: Json[];
   delayMs?: number;
 };
@@ -129,11 +130,11 @@ function corsHeaders(contentType = "application/json") {
   };
 }
 
-function schedulePresentation(parts: Json[]) {
+function schedulePresentation(parts: Json[], suggestions?: string[]) {
   return {
     kind: "dayboard.schedule-results",
     schema_version: 1,
-    payload: { parts },
+    payload: { parts, suggestions },
   };
 }
 
@@ -294,7 +295,7 @@ export async function installApiFixture(
           run_id: runId,
           role: "assistant",
           content: spec.persistedText,
-          presentation: schedulePresentation(spec.parts ?? []),
+          presentation: schedulePresentation(spec.parts ?? [], spec.suggestions),
           created_at: now,
         });
       }

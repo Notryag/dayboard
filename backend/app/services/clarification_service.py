@@ -22,8 +22,6 @@ from app.domain.interactions import (
     ClarificationPayload,
     ClarificationPublicPayload,
     SuggestedChoiceCandidate,
-    SuggestedChoiceOption,
-    SuggestedChoicePresentation,
     TaskItemChoiceCandidate,
     TaskItemChoiceOption,
     TaskItemChoicePresentation,
@@ -50,24 +48,9 @@ class PendingClarification:
 
 def build_clarification_payload(
     candidates: Sequence[CalendarEntryChoiceCandidate | TaskItemChoiceCandidate],
-    options: Sequence[str],
 ) -> ClarificationPayload:
     if not candidates:
-        if not options:
-            return ClarificationPayload(response_kind="free_text")
-        choices = [
-            SuggestedChoiceCandidate(key=f"candidate_{index}", value=option, label=option)
-            for index, option in enumerate(options[:10], start=1)
-        ]
-        return ClarificationPayload(
-            response_kind="single_choice",
-            candidates=choices,
-            presentation=SuggestedChoicePresentation(
-                options=[
-                    SuggestedChoiceOption(key=choice.key, label=choice.label) for choice in choices
-                ]
-            ),
-        )
+        raise ValueError("Object choices require search candidates")
     if isinstance(candidates[0], TaskItemChoiceCandidate):
         return ClarificationPayload(
             response_kind="task_choice",

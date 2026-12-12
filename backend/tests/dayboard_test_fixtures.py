@@ -75,7 +75,6 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     from app.models.runs import (
         AgentRunEventRow,
         AgentRunRow,
-        IdempotencyKeyRow,
         ProviderUsageRecordRow,
     )
     from app.models.tasks import TaskItemRow
@@ -87,7 +86,6 @@ async def db_session() -> AsyncIterator[AsyncSession]:
         ConversationStateRow,
         ProviderUsageRecordRow,
         AgentRunEventRow,
-        IdempotencyKeyRow,
         AgentRunRow,
         ConversationThreadRow,
         CalendarEntryRow,

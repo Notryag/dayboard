@@ -77,7 +77,7 @@ Mobile client 在加载历史前，会从 PostgreSQL 解析所有者的 primary 
 Device-local storage 永远不决定 conversation ownership，因此其他设备会恢复同一份 durable history，而不会静默创建独立 conversation。
 产品为每个 owner 暴露一个 primary conversation。首屏加载最新的 30 条 messages，向上滚动时使用 user-scoped `(created_at, id)` cursor 获取更早的 pages，同时不改变可见的 scroll position。隔离的 evaluation Threads 是 active、non-primary records（`is_primary = false`）；它们不是 product conversations，也不会出现在该 history 中。`active | archived` 只描述 lifecycle，archived Threads 不能接受新的 Runs。
 
-当缺少的信息会实质性地改变结果时，Agent 使用 structured clarification。Dayboard 将问题和可信的 option mapping 持久化到 `conversation_states`。Browser 收到稳定的 option keys 和 display data，而不是 database IDs 或 optimistic-lock versions。持久化的 Interaction 具有 schema identity、source Run、expiry 和单调递增的 state version。选择的 option 会在创建幂等 follow-up Run、lifecycle event 和 user message 的同一个 transaction 中 compare-and-consume 该 exact version。两个相互竞争的 choices 不会同时成功；即使 Interaction 已被 consumed，对同一已接受请求的 retry 仍会返回其现有 Run。
+普通澄清以助手问题结束本轮。用户可以自由回答、点选文字建议或改变话题，下一条消息在同一会话开启新 Run。只有选择具体日程或任务时，Dayboard 才将问题和可信的候选映射持久化到 `conversation_states`。Browser 收到稳定的 option keys 和 display data，而不是 database IDs 或 optimistic-lock versions。持久化的 Interaction 具有 schema identity、source Run、expiry 和单调递增的 state version。选择的 option 会在创建幂等 follow-up Run、lifecycle event 和 user message 的同一个 transaction 中 compare-and-consume 该 exact version。两个相互竞争的 choices 不会同时成功；即使 Interaction 已被 consumed，对同一已接受请求的 retry 仍会返回其现有 Run。
 
 当 target 和 requested action 明确无歧义时，Agent 不会要求确认。
 

@@ -99,7 +99,7 @@ async def stream_run_events(
     user_context: UserContext = Depends(get_user_context),
 ) -> StreamingResponse:
     async def read_run_and_terminal_event() -> tuple[AgentRun | None, str | None]:
-        run, parts = await service.read_stream_snapshot(user_context, run_id)
+        run, presentation = await service.read_stream_snapshot(user_context, run_id)
         if run is None:
             return None, None
         event_type = {
@@ -110,7 +110,7 @@ async def stream_run_events(
         }.get(run.status.value)
         if event_type is None:
             return run, None
-        data = {"content": run.last_ai_message, "parts": parts}
+        data = {"content": run.last_ai_message, **presentation}
         return run, f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
     run, initial_terminal_event = await read_run_and_terminal_event()

@@ -31,7 +31,7 @@ Dayboard 暴露七个调度工具：
 
 `ask_clarification` 是运行时交互工具，而非调度业务工具。它在每个活动工具集中都保持对模型可见，使歧义选择和缺少必需数据的情况能够使用可恢复交互协议。因此，初始模型可见面总计为八个工具。
 
-Dayboard 为该交互工具提供可选的 `candidate_set_key`。日历和任务搜索将完整、非空且不超过十项的结果保存为当前 Run 内的可信候选快照，并在紧凑回执中返回随机候选组 key；空结果、截断结果或超过十项时 key 为 null，模型应先缩小搜索范围。日历或任务对象选择必须引用对应搜索的 key，不能同时提供文字 options 或 single_choice。未知或其他 Run 的 key 校验失败，不能回退为扫描展示卡片。缺少日期、时间或其他普通问题不提供 key，继续使用 free_text 或文字 single_choice。候选只从搜索快照生成，在 Run 进入澄清终态时保存到已有 PendingInteraction；展示卡片不参与候选推断。North 的通用澄清信号仍只携带问题、响应类型和文字选项，业务候选绑定由 Dayboard 的 per-Run 工具实例与结果投影负责。
+Dayboard 为该交互工具提供可选的 `candidate_set_key`。日历和任务搜索将完整、非空且不超过十项的结果保存为当前 Run 内的可信候选快照，并在紧凑回执中返回随机候选组 key；空结果、截断结果或超过十项时 key 为 null，模型应先缩小搜索范围。日历或任务对象选择必须引用对应搜索的 key，不能同时提供文字 options 或 single_choice。未知或其他 Run 的 key 校验失败，不能回退为扫描展示卡片。缺少日期、时间或其他普通问题不提供 key，使用 free_text 或文字 single_choice。文字建议保存在助手消息的 `presentation.payload.suggestions` 中，直接作为下一轮用户消息发送。候选只从搜索快照生成，在 Run 进入澄清终态时保存到已有 PendingInteraction；展示卡片不参与候选推断。North 的通用澄清信号仍只携带问题、响应类型和文字选项，业务候选绑定由 Dayboard 的 per-Run 工具实例与结果投影负责。
 
 候选组明确区分日历和任务，不能混合。任务选择使用 `task_choice` 与 `task_item_choice` 展示类型；持久候选包含真实任务 ID、`row_version`、标题和状态，公开选项只包含选项键、标题和状态。刷新后从 PostgreSQL Interaction 恢复选项；提交仍只发送 Interaction 版本和选项键，由服务端恢复可信任务快照。后续任务变更继续使用保存的 `row_version` 校验，不能以选择操作绕过乐观并发检查。
 

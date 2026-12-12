@@ -571,21 +571,24 @@ async def _run_clarification_flow(
     )
     state_version = inspection.get("state_version")
     option_key = inspection.get("selected_option_key")
-    if (
-        not inspection["passed"]
-        or not isinstance(state_version, int)
-        or not isinstance(option_key, str)
-    ):
+    if not inspection["passed"] or not isinstance(option_key, str):
         return {"passed": False, "inspection": inspection, "resume": None}
-
-    run, events, elapsed_ms = await _submit_clarification(
-        client,
-        thread_id=thread_id,
-        state_version=state_version,
-        option_key=option_key,
-        operation_key=_operation_key(execution_id, case_id, "clarification", turn_index),
-        timeout=timeout,
-    )
+    operation_key = _operation_key(execution_id, case_id, "clarification", turn_index)
+    if flow.presentation_type == "suggested_choice":
+        run, events, elapsed_ms = await _submit(
+            client, thread_id, option_key, operation_key, timeout
+        )
+    elif isinstance(state_version, int):
+        run, events, elapsed_ms = await _submit_clarification(
+            client,
+            thread_id=thread_id,
+            state_version=state_version,
+            option_key=option_key,
+            operation_key=operation_key,
+            timeout=timeout,
+        )
+    else:
+        return {"passed": False, "inspection": inspection, "resume": None}
     resume = await _evaluate_step(
         client,
         expected=_clarification_resume_turn(flow),

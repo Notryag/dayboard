@@ -9,7 +9,6 @@ from app.repositories.conversation_repository import (
 from app.repositories.run_repository import (
     AgentRunEventRepository,
     AgentRunRepository,
-    PostgresIdempotencyStore,
 )
 
 
@@ -20,7 +19,6 @@ class SqlAlchemyRunUnitOfWork:
         self.states = ConversationStateRepository(session)
         self.runs = AgentRunRepository(session)
         self.events = AgentRunEventRepository(session)
-        self.idempotency = PostgresIdempotencyStore(session)
 
     async def commit(self) -> None:
         await self.session.commit()

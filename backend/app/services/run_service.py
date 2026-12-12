@@ -58,14 +58,16 @@ class AgentRunService:
         *,
         first_human_message: str,
         thread_id: UUID,
-        run_id: UUID | None = None,
+        idempotency_key: str | None = None,
+        request_hash: str | None = None,
         model_name: str | None = None,
     ) -> AgentRun:
         run = await self.runs.create(
             context,
             thread_id=thread_id,
             status=AgentRunStatus.queued,
-            run_id=run_id,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
             model_name=model_name,
             first_human_message=first_human_message[:2000],
         )

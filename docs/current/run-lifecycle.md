@@ -182,7 +182,7 @@ SSE 在开始订阅和收到心跳时读取 PostgreSQL 中的 Run 状态，检�
 
 ## 澄清
 
-`ask_clarification` 写入 North 的单 Run `clarification_request` 信号。`RunExecutor` 会校验该信号，并以携带 `ClarificationRequest` 的类型化 `RuntimeExecutionResult` 完成；Dayboard 不会解释 `thread_data`，也不会扫描最终 ToolMessage。Dayboard 驱动器将该信号和当前 Run 内由澄清工具明确选定的可信搜索候选映射为应用层结果；未引用候选组的问题保持普通文字交互，绝不从展示卡片推断候选。调度 presentation 独立构造。随后应用层会原子地持久化 `PendingInteraction`、assistant 消息和终态 `needs_clarification` Run 状态，然后 SSE 才会发出问题。
+`ask_clarification` 写入 North 的单 Run `clarification_request` 信号。`RunExecutor` 会校验该信号，并以携带 `ClarificationRequest` 的类型化 `RuntimeExecutionResult` 完成；Dayboard 不会解释 `thread_data`，也不会扫描最终 ToolMessage。Dayboard 驱动器将该信号和当前 Run 内由澄清工具明确选定的可信搜索候选映射为应用层结果；未引用候选组的问题保持普通文字交互，绝不从展示卡片推断候选。调度 presentation 独立构造。应用层先保存助手消息和 Run 终态 `needs_clarification`，然后 SSE 发出问题。普通问题可携带文字建议 `suggestions`，仅在最近一条助手消息仍是会话末尾时展示按钮。用户点击后通过普通命令接口提交选项文字，自由输入或更换话题也走同一路径。只有选择具体日程或任务才需要在同一事务持久化 `PendingInteraction`，按下面的流程续接。
 
 类型化 Thread-state endpoint 返回安全的选项 presentation。选择请求携带会话状态版本和稳定的选项 key。Dayboard 会校验由产品隐藏并持有的候选项，然后应用层原子地消费预期的 Interaction 版本，并创建幂等的续接 Run、用户消息和 `run.created` 事件。相同 `Idempotency-Key` 的重试会在读取 Interaction 状态前解析已有 Run；不同或过期的选择会收到冲突响应。
 
@@ -209,7 +209,7 @@ sequenceDiagram
     API->>Lifecycle: 加载当前 Interaction 状态
     API->>API: 校验 Dayboard 持有的候选项
     API->>Lifecycle: 提交续接并消费版本
-    Lifecycle->>PG: 幂等性认领 + CAS 消费 + 新 Run/消息/事件
+    Lifecycle->>PG: Run 幂等键检查 + CAS 消费 + 新 Run/消息/事件
     PG-->>Lifecycle: 原子提交
     Lifecycle-->>API: 新 run_id
     API->>Queue: enqueue(new run_id)：将 new run_id 入队

@@ -68,7 +68,9 @@ class DayboardRunExecutionDriver:
         coordinator: RunExecutionCoordinator,
         budget_guard: ProviderBudgetService,
         provider_usage: ProviderUsageSettlementPort,
-        persist_runtime_event: Callable[[UserContext, AgentRun, ProjectedRuntimeEvent], Awaitable[None]],
+        persist_runtime_event: Callable[
+            [UserContext, AgentRun, ProjectedRuntimeEvent], Awaitable[None]
+        ],
         agent_factory: DayboardAgentFactory,
         model_name: str,
         stream_bridge: StreamBridge,
@@ -177,7 +179,14 @@ class DayboardRunExecutionDriver:
             await self._publish_run_event(
                 run.id,
                 event_type,
-                {"content": outcome.result_message, "parts": self.presentation_parts},
+                {
+                    "content": outcome.result_message,
+                    **(
+                        outcome.presentation.payload
+                        if outcome.presentation
+                        else {"parts": self.presentation_parts}
+                    ),
+                },
             )
             logger.info(
                 (

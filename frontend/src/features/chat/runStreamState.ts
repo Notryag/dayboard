@@ -82,11 +82,12 @@ function reduceRunEvent(
         activityRunId: runId,
         activityState,
         progress: settleRunActivitySteps(state.progress, activityState),
-        ...(event.parts
+        ...(event.parts || event.suggestions
           ? {
               messages: upsertAssistantMessage(state.messages, runId, (message) => ({
                 ...message,
-                parts: event.parts,
+                parts: event.parts ?? message.parts,
+                suggestions: event.suggestions,
               })),
             }
           : {}),
@@ -155,6 +156,7 @@ export function runStreamReducer(state: RunStreamState, action: RunStreamAction)
         messages: upsertAssistantMessage(state.messages, action.runId, (message) => ({
           ...message,
           text: action.message.content,
+          suggestions: action.message.presentation?.payload.suggestions ?? undefined,
           parts: action.message.presentation === null
             ? message.parts
             : parseScheduleResultParts(action.message.presentation.payload.parts),

@@ -11,6 +11,7 @@ import structlog
 from app.contracts.conversation_presentations import (
     build_dayboard_presentation,
     dayboard_presentation_parts,
+    project_dayboard_presentation,
 )
 from app.contracts.execution_ports import RunExecutionDriver
 from app.contracts.run_unit_of_work import RunUnitOfWork
@@ -77,13 +78,18 @@ class RunExecutionCoordinator:
         self,
         context: UserContext,
         run_id: UUID,
-    ) -> tuple[AgentRun | None, list[dict]]:
+    ) -> tuple[AgentRun | None, dict]:
         try:
             run = await self.runs.get_run(context, run_id)
             if run is None or run.status not in TERMINAL_RUN_STATUSES:
-                return run, []
+                return run, {}
             assistant = await self.conversations.get_assistant_message_for_run(context, run_id)
-            return run, dayboard_presentation_parts(assistant.presentation if assistant else None)
+            presentation = project_dayboard_presentation(
+                assistant.presentation if assistant else None
+            )
+            if presentation is None:
+                return run, {"parts": []}
+            return run, presentation.payload.model_dump(mode="json")
         finally:
             # Release the read transaction before the caller waits on the stream.
             await self.unit_of_work.rollback()
@@ -248,8 +254,8 @@ class RunExecutionCoordinator:
             if run is None or run.status != AgentRunStatus.running:
                 raise asyncio.CancelledError()
 
-            if outcome.kind == RunExecutionOutcomeKind.needs_interaction:
-                assert outcome.interaction is not None
+            extension = None
+            if outcome.interaction is not None:
                 assert outcome.interaction_expires_at is not None
                 if outcome.interaction.source_run_id != run.id:
                     raise ValueError("Interaction source_run_id must match the completing Run")
@@ -259,11 +265,16 @@ class RunExecutionCoordinator:
                     interaction=outcome.interaction,
                     expires_at=outcome.interaction_expires_at,
                 )
+                extension = build_interaction_state_event_extension(state.version)
+            else:
+                await self.conversations.clear_interaction(context, run.thread_id)
+
+            if outcome.kind == RunExecutionOutcomeKind.needs_interaction:
                 transitioned = await self.runs.mark_needs_clarification(
                     context,
                     run,
                     question=outcome.result_message,
-                    extension=build_interaction_state_event_extension(state.version),
+                    extension=extension,
                 )
             else:
                 transitioned = await self.runs.mark_completed(
@@ -271,7 +282,6 @@ class RunExecutionCoordinator:
                     run,
                     result_message=outcome.result_message,
                 )
-                await self.conversations.clear_interaction(context, run.thread_id)
 
             if not transitioned:
                 raise asyncio.CancelledError()

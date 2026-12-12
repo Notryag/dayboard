@@ -1,6 +1,6 @@
 # Dayboard 数据库设计
 
-Dayboard 通过 [SQLAlchemy 模型](../../backend/app/models/) 和 [Alembic 迁移](../../backend/alembic/versions/) 管理 11 张 PostgreSQL 业务表。这个数字不含迁移版本表和 North 管理的 LangGraph 检查点表。Redis 负责队列、限流、锁和实时流，详见[系统架构](./architecture.md)。
+Dayboard 通过 [SQLAlchemy 模型](../../backend/app/models/) 和 [Alembic 迁移](../../backend/alembic/versions/) 管理 10 张 PostgreSQL 业务表。这个数字不含迁移版本表和 North 管理的 LangGraph 检查点表。Redis 负责队列、限流、锁和实时流，详见[系统架构](./architecture.md)。
 
 ## 核心关系
 
@@ -13,7 +13,6 @@ erDiagram
     conversation_threads ||--o{ agent_runs : "执行"
     conversation_threads ||--o{ agent_run_events : "会话内排序"
     agent_runs ||--o{ agent_run_events : "事件"
-    agent_runs ||--o{ idempotency_keys : "请求去重"
     agent_runs ||--o| provider_usage_records : "用量"
     users ||--o{ calendar_entries : "日程"
     users ||--o{ task_items : "任务"
@@ -38,11 +37,12 @@ erDiagram
 | 表 | 粒度和约束 |
 | --- | --- |
 | `conversation_threads` | 一条聊天会话，保存标题、归档状态和摘要。每个用户最多一个未删除的主会话 |
-| `conversation_states` | 每个会话最多一行，保存待澄清问题、候选项、版本和过期时间 |
+| `conversation_states` | 每个会话最多一行，保存需要校验的日程或任务候选项、问题、版本和过期时间。普通澄清随助手消息保存 |
 | `agent_runs` | 一次命令执行，保存状态、时间、错误和消息摘要。同一用户同一会话最多一个未删除的排队中或运行中 Run |
 | `agent_run_events` | 一条消息或执行事件，按会话内的 `seq` 排序，`(thread_id, seq)` 唯一 |
-| `idempotency_keys` | 用 `(user_id, key)` 唯一定位请求哈希和 Run，防止重试重复提交 |
 | `provider_usage_records` | 每个用户每个 Run 最多一条模型用量结算记录 |
+
+同一用户的非空 `idempotency_key` 在 `agent_runs` 上唯一。提交前按用户和键获取 PostgreSQL 事务锁，重试时校验 `request_hash`，匹配则复用原 Run。清理任务按 Run 创建时间清空过期键和哈希，保留 Run 和消息。
 
 ### 聊天页面从哪里读消息
 

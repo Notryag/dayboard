@@ -465,44 +465,24 @@ test("completed task remains visible in the schedule", async ({ page }) => {
   expect(listRequests.length).toBeGreaterThan(0);
 });
 
-test("clarification choice resumes execution and writes the final item", async ({ page }) => {
+test("ordinary clarification sends a suggested reply as a new message after reload", async ({ page }) => {
   const entry = calendarEntry({ id: "calendar-choice", title: "设计评审" });
   const part = schedulePart(entry, "tool-choice");
   const state = await installApiFixture(page);
-  state.onCommand = (_message, fixture, runId) => {
-    fixture.clarification = {
-      thread_id: fixture.threadId,
-      interaction: {
-        interaction_type: "dayboard.clarification",
-        schema_version: 1,
-        source_run_id: runId,
-        prompt: "几点进行设计评审？",
-        payload: {
-          presentation: {
-            type: "suggested_choice",
-            options: [
-              { key: "morning", label: "上午 9 点" },
-              { key: "afternoon", label: "下午 2 点" },
-            ],
-          },
-        },
-      },
-      version: 1,
-      expires_at: "2026-07-28T08:00:00Z",
-      updated_at: "2026-07-21T08:00:00Z",
-    };
+  const suggestions = ["上午 9 点", "下午 2 点"];
+  state.onCommand = (text) => {
+    if (text === "上午 9 点") {
+      state.calendars.push(entry);
+      return { events: terminalEvents([part]), parts: [part], persistedText: "安排好了。" };
+    }
     return {
       events: [{
         type: "clarification_requested",
-        data: { content: "几点进行设计评审？", parts: [] },
+        data: { content: "几点进行设计评审？", parts: [], suggestions },
       }],
+      suggestions,
       persistedText: "几点进行设计评审？",
     };
-  };
-  state.onClarification = (optionKey) => {
-    expect(optionKey).toBe("morning");
-    state.calendars.push(entry);
-    return { events: terminalEvents([part]), parts: [part], persistedText: "安排好了。" };
   };
 
   await page.goto("/dayboard");
@@ -510,10 +490,13 @@ test("clarification choice resumes execution and writes the final item", async (
   await input.fill("安排设计评审");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("几点进行设计评审？")).toBeVisible();
+  await expect(page.getByRole("button", { name: "上午 9 点" })).toBeEnabled();
+  await page.reload();
   await page.getByRole("button", { name: "上午 9 点" }).click();
+  await expect(page.getByRole("button", { name: "上午 9 点" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /更多 日程: 设计评审/ })).toBeVisible();
   expect(state.calendars).toHaveLength(1);
-  expect(state.requests.some((request) => request.path.endsWith("/clarification-responses"))).toBeTruthy();
+  expect(state.requests.some((request) => request.path.endsWith("/clarification-responses"))).toBeFalsy();
 });
 
 async function installTaskClarification(page: Page) {

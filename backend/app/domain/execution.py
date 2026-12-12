@@ -26,10 +26,9 @@ class RunExecutionOutcome(BaseModel):
     def validate_interaction_state(self) -> RunExecutionOutcome:
         has_interaction = self.interaction is not None
         has_expiry = self.interaction_expires_at is not None
-        if self.kind == RunExecutionOutcomeKind.needs_interaction:
-            if not has_interaction or not has_expiry:
-                raise ValueError("needs_interaction requires an interaction and expiry")
-        elif has_interaction or has_expiry:
+        if has_interaction != has_expiry:
+            raise ValueError("A pending interaction requires an expiry")
+        if self.kind == RunExecutionOutcomeKind.completed and has_interaction:
             raise ValueError("completed outcomes cannot carry an interaction")
         return self
 

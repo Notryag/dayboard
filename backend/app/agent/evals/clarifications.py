@@ -70,16 +70,38 @@ async def inspect_clarification(
     expectation: ClarificationFlowExpectation,
     variables: dict[str, str],
 ) -> dict[str, Any]:
-    response = await client.get(f"/api/threads/{thread_id}/state")
-    response.raise_for_status()
-    state = response.json()
-    if not isinstance(state, dict):
-        return {"passed": False, "reason": "missing_state"}
-
-    interaction = state.get("interaction")
-    payload = interaction.get("payload") if isinstance(interaction, dict) else None
-    presentation = payload.get("presentation") if isinstance(payload, dict) else None
-    options = presentation.get("options") if isinstance(presentation, dict) else None
+    state_version = None
+    if expectation.presentation_type == "suggested_choice":
+        response = await client.get(f"/api/threads/{thread_id}/messages")
+        response.raise_for_status()
+        message = next(
+            (
+                m
+                for m in response.json()["items"]
+                if m["role"] == "assistant" and m["run_id"] == source_run_id
+            ),
+            None,
+        )
+        suggestions = (
+            ((message or {}).get("presentation") or {}).get("payload", {}).get("suggestions")
+        )
+        if not suggestions:
+            return {"passed": False, "reason": "missing_suggestions"}
+        options = [{"key": text, "label": text} for text in suggestions]
+        source_matches = True
+        presentation_type = "suggested_choice"
+    else:
+        response = await client.get(f"/api/threads/{thread_id}/state")
+        response.raise_for_status()
+        state = response.json()
+        if not isinstance(state, dict):
+            return {"passed": False, "reason": "missing_state"}
+        state_version = state.get("version")
+        interaction = state.get("interaction") or {}
+        source_matches = interaction.get("source_run_id") == source_run_id
+        presentation = (interaction.get("payload") or {}).get("presentation") or {}
+        presentation_type = presentation.get("type")
+        options = presentation.get("options")
     snapshots = (
         [_option_snapshot(option) for option in options if isinstance(option, dict)]
         if isinstance(options, list)
@@ -96,22 +118,22 @@ async def inspect_clarification(
         else None
     )
     checks = {
-        "source_run": isinstance(interaction, dict)
-        and interaction.get("source_run_id") == source_run_id,
-        "presentation_type": isinstance(presentation, dict)
-        and presentation.get("type") == expectation.presentation_type,
+        "source_run": source_matches,
+        "presentation_type": presentation_type == expectation.presentation_type,
         "option_count": len(snapshots) == expectation.option_count,
         "option_titles": expected_titles is None
         or [option["title"] for option in snapshots] == expected_titles,
         "option_local_starts": expected_starts is None
         or [option["local_start"] for option in snapshots] == expected_starts,
     }
-    selected = snapshots[expectation.select_index] if len(snapshots) > expectation.select_index else {}
+    selected = (
+        snapshots[expectation.select_index] if len(snapshots) > expectation.select_index else {}
+    )
     selected_key = selected.get("key")
     return {
         "passed": all(checks.values()) and isinstance(selected_key, str),
         "checks": checks,
-        "state_version": state.get("version"),
+        "state_version": state_version,
         "selected_option_key": selected_key,
         "options": snapshots,
     }

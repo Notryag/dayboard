@@ -16,7 +16,7 @@ from app.db.session import SessionLocal
 from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
 from app.dependencies.reminders import build_reminder_service
 from app.dependencies.runs import build_run_execution_scope
-from app.repositories.run_repository import PostgresIdempotencyStore
+from app.repositories.run_repository import AgentRunRepository
 
 logger = structlog.get_logger(__name__)
 
@@ -92,7 +92,7 @@ async def cleanup_expired_idempotency_keys(ctx: dict[str, Any]) -> None:
     del ctx
     cutoff = datetime.now(UTC) - timedelta(seconds=settings.idempotency_retention_seconds)
     async with SessionLocal.begin() as session:
-        deleted = await PostgresIdempotencyStore(session).delete_created_before(cutoff)
+        deleted = await AgentRunRepository(session).clear_expired_keys(cutoff)
     if deleted:
         logger.info("dayboard.worker.idempotency_keys_deleted", count=deleted)
 

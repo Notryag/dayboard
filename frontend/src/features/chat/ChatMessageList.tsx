@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { Copy, ScanText, Sparkles } from "lucide-react";
 import Markdown from "react-markdown";
 import { useI18n } from "@/i18n";
+import { ChoiceOptions } from "@/features/clarifications/ChoiceOptions";
 import { ClarificationInteraction } from "@/features/clarifications/ClarificationInteraction";
 import {
   clarificationPresentation,
@@ -30,6 +31,7 @@ export type ChatMessage = {
   time: string;
   runId?: string;
   parts?: ScheduleResultPart[];
+  suggestions?: string[];
 };
 
 type ChatMessageListProps = {
@@ -41,6 +43,7 @@ type ChatMessageListProps = {
   onLoadOlderMessages: () => void;
   onChanged: (change?: ScheduleChange) => void;
   onClarificationChoice: (optionKey: string) => void;
+  onSuggestion: (text: string) => void;
   scrollRef: RefObject<HTMLElement | null>;
   timezone: string;
 };
@@ -68,6 +71,7 @@ export function ChatMessageList({
   messages,
   onChanged,
   onClarificationChoice,
+  onSuggestion,
   onLoadOlderMessages,
   scrollRef,
   timezone,
@@ -228,6 +232,7 @@ export function ChatMessageList({
         {messages.map((message) => {
           const isUser = message.role === "user";
           const scheduleItems = isUser ? [] : (message.parts ?? []).map((part) => part.item);
+          const suggestions = message === messages.at(-1) && !isUser ? message.suggestions : undefined;
           const messageArticle = (
             <article
               className={`${styles.message} ${
@@ -247,6 +252,13 @@ export function ChatMessageList({
                   <Markdown>{message.text}</Markdown>
                 </div>
               )}
+              {suggestions?.length ? (
+                <ChoiceOptions
+                  disabled={isSubmitting}
+                  options={suggestions.map((label, index) => ({ key: String(index), label }))}
+                  onSelect={(index) => onSuggestion(suggestions[Number(index)])}
+                />
+              ) : null}
               {conversationState &&
               !isUser &&
               message.runId === conversationState.interaction.source_run_id &&

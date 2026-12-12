@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { parseRunEvent } from "../src/features/chat/runEvents";
 import { calendarEntry } from "../e2e/api-fixture";
 import { runStreamReducer, terminalEventFromRun, type RunStreamState } from "../src/features/chat/runStreamState";
 import type { ScheduleResultPart } from "../src/features/schedule/types";
@@ -44,4 +45,13 @@ test("audio formats normalize MIME parameters and choose matching file extension
   expect(baseContentType(" Audio/WEBM;codecs=opus")).toBe("audio/webm");
   expect(extensionForMimeType("audio/mp4;codecs=mp4a")).toBe("m4a");
   expect(extensionForMimeType("audio/ogg;codecs=opus")).toBe("ogg");
+});
+
+test("ordinary clarification keeps suggested replies on the assistant message", () => {
+  const event = parseRunEvent("clarification_requested", JSON.stringify({
+    content: "上午还是下午？", parts: [], suggestions: ["上午", "下午"],
+  }));
+  const next = runStreamReducer(initialState(), { type: "run_event", runId: "run-1", event });
+  expect(next.messages[0].suggestions).toEqual(["上午", "下午"]);
+  expect(next.messages[0].runId).toBe("run-1");
 });

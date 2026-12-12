@@ -22,24 +22,36 @@ def project_run_result(
     presentation_parts: list[dict[str, Any]],
     clarification_candidates: RunClarificationCandidates | None = None,
 ) -> RunExecutionOutcome:
-    presentation = build_dayboard_presentation(presentation_parts)
     clarification = result.clarification
     if clarification is None:
         return RunExecutionOutcome(
             kind=RunExecutionOutcomeKind.completed,
             result_message=extract_final_message(result.values),
-            presentation=presentation,
+            presentation=build_dayboard_presentation(presentation_parts),
+        )
+
+    payload = extract_clarification_payload(clarification, clarification_candidates)
+    if payload is None:
+        suggestions = (
+            list(clarification.options[:10])
+            if clarification.response_kind == "single_choice"
+            else None
+        )
+        return RunExecutionOutcome(
+            kind=RunExecutionOutcomeKind.needs_interaction,
+            result_message=clarification.question,
+            presentation=build_dayboard_presentation(presentation_parts, suggestions=suggestions),
         )
 
     pending = ClarificationService.build_pending(
         run_id=run_id,
         question=clarification.question,
-        payload=extract_clarification_payload(clarification, clarification_candidates),
+        payload=payload,
     )
     return RunExecutionOutcome(
         kind=RunExecutionOutcomeKind.needs_interaction,
         result_message=clarification.question,
-        presentation=presentation,
+        presentation=build_dayboard_presentation(presentation_parts),
         interaction=pending.interaction,
         interaction_expires_at=pending.expires_at,
     )
@@ -48,16 +60,13 @@ def project_run_result(
 def extract_clarification_payload(
     clarification: ClarificationRequest,
     binding: RunClarificationCandidates | None = None,
-) -> ClarificationPayload:
+) -> ClarificationPayload | None:
     if binding is not None and binding.error is not None:
         raise ValueError(binding.error)
     candidates = binding.selected if binding is not None else ()
     if binding is not None and candidates and binding.question != clarification.question:
         raise ValueError("Clarification question does not match the selected candidate set")
-    return build_clarification_payload(
-        candidates,
-        clarification.options if clarification.response_kind == "single_choice" else (),
-    )
+    return build_clarification_payload(candidates) if candidates else None
 
 
 def extract_final_message(result: Any) -> str:

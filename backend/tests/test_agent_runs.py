@@ -15,8 +15,8 @@ from app.domain.events import EventExtensionEnvelope
 from app.domain.identity import UserContext
 from app.domain.interactions import ClarificationPayload
 from app.domain.runs import AgentRunStatus
-from app.models.runs import AgentRunRow, IdempotencyKeyRow
-from app.repositories.run_repository import AgentRunEventRepository, PostgresIdempotencyStore
+from app.models.runs import AgentRunRow
+from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
 from app.services.clarification_service import ClarificationService
 from app.dependencies.commands import build_command_service
 
@@ -305,39 +305,53 @@ async def test_completed_run_cannot_be_cancelled_by_request_with_stale_state(
     ]
 
 
-async def test_expired_idempotency_keys_are_deleted(
+async def test_concurrent_retries_share_one_run(
+    db_session: AsyncSession, user_context: UserContext
+) -> None:
+    async def submit():
+        async with SessionLocal() as session:
+            return await build_command_service(session).submit(
+                user_context,
+                input_message="meeting",
+                idempotency_key="same-key",
+                request_identity="same-input",
+            )
+
+    results = await asyncio.gather(submit(), submit(), submit())
+    assert sum(result.created for result in results) == 1
+    assert len({result.run_id for result in results}) == 1
+    assert len({result.thread_id for result in results}) == 1
+    assert (await db_session.scalars(select(AgentRunRow.id))).all() == [results[0].run_id]
+
+
+async def test_expired_idempotency_keys_are_cleared(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    repository = PostgresIdempotencyStore(db_session)
-    old = await repository.claim(
-        user_context,
-        key="old-key",
-        request_hash="a" * 64,
-        run_id=uuid4(),
+    repository = AgentRunRepository(db_session)
+    old = await repository.create(
+        user_context, thread_id=uuid4(), idempotency_key="old-key", request_hash="a" * 64
     )
-    await repository.claim(
-        user_context,
-        key="new-key",
-        request_hash="b" * 64,
-        run_id=uuid4(),
+    await repository.create(
+        user_context, thread_id=uuid4(), idempotency_key="new-key", request_hash="b" * 64
     )
     cutoff = datetime.now(UTC) - timedelta(days=7)
     await db_session.execute(
-        update(IdempotencyKeyRow)
-        .where(IdempotencyKeyRow.id == old.record.id)
+        update(AgentRunRow)
+        .where(AgentRunRow.id == old.id)
         .values(created_at=cutoff - timedelta(seconds=1))
     )
     await db_session.commit()
 
-    deleted = await repository.delete_created_before(cutoff)
+    deleted = await repository.clear_expired_keys(cutoff)
     await db_session.commit()
     remaining = await db_session.scalars(
-        select(IdempotencyKeyRow.key).order_by(IdempotencyKeyRow.key)
+        select(AgentRunRow.idempotency_key).order_by(AgentRunRow.idempotency_key)
     )
 
     assert deleted == 1
-    assert list(remaining) == ["new-key"]
+    assert list(remaining) == ["new-key", None]
+    assert await repository.find_retry(user_context, key="old-key", request_hash="c" * 64) is None
 
 
 async def test_failed_command_submission_rolls_back_its_idempotency_claim(
@@ -384,9 +398,9 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
         )
 
     persisted_key = await db_session.scalar(
-        select(IdempotencyKeyRow.id).where(
-            IdempotencyKeyRow.user_id == user_context.user_id,
-            IdempotencyKeyRow.key == "retry-after-active-run",
+        select(AgentRunRow.id).where(
+            AgentRunRow.user_id == user_context.user_id,
+            AgentRunRow.idempotency_key == "retry-after-active-run",
         )
     )
     assert persisted_key is None

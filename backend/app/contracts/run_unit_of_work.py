@@ -1,4 +1,4 @@
-"""Transaction boundaries for conversation, Run and idempotency writes."""
+"""Transaction boundaries for conversation and Run writes."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from app.repositories.conversation_repository import (
 from app.repositories.run_repository import (
     AgentRunEventRepository,
     AgentRunRepository,
-    PostgresIdempotencyStore,
 )
 
 
@@ -22,7 +21,6 @@ class RunUnitOfWork(Protocol):
     states: ConversationStateRepository
     runs: AgentRunRepository
     events: AgentRunEventRepository
-    idempotency: PostgresIdempotencyStore
 
     async def commit(self) -> None: ...
 

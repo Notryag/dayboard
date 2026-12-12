@@ -17,8 +17,12 @@ from app.schemas.conversations import (
 )
 
 
-def build_dayboard_presentation(parts: list[dict]) -> PresentationEnvelope:
-    payload = DayboardPresentationPayload.model_validate({"parts": parts})
+def build_dayboard_presentation(
+    parts: list[dict], *, suggestions: list[str] | None = None
+) -> PresentationEnvelope:
+    payload = DayboardPresentationPayload.model_validate(
+        {"parts": parts, "suggestions": suggestions}
+    )
     return PresentationEnvelope(
         kind=DAYBOARD_PRESENTATION_KIND,
         schema_version=DAYBOARD_PRESENTATION_SCHEMA_VERSION,
