@@ -20,7 +20,7 @@ from app.domain.errors import (
 from app.domain.identity import UserContext
 from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
 from app.schemas.commands import ClarificationChoiceRequest, CommandRequest, CommandRunResponse
-from app.services.clarifications import ClarificationStateError
+from app.services.clarification_service import ClarificationStateError
 
 IdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", min_length=1, max_length=200)
@@ -53,25 +53,12 @@ async def create_command_run(
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
-    try:
-        creation = await service.create_or_get_command_run(
-            user_context,
-            body,
-            idempotency_key=idempotency_key,
-            enqueue=dispatcher.enqueue,
-        )
-    except IdempotencyConflictError as exc:
-        raise ApiProblem(
-            status_code=status.HTTP_409_CONFLICT,
-            code="IDEMPOTENCY_CONFLICT",
-            message=str(exc),
-        ) from exc
-    except ActiveThreadRunError as exc:
-        raise ApiProblem(
-            status_code=status.HTTP_409_CONFLICT,
-            code="COMMAND_ALREADY_IN_PROGRESS",
-            message=str(exc),
-        ) from exc
+    creation = await service.create_or_get_command_run(
+        user_context,
+        body,
+        idempotency_key=idempotency_key,
+        enqueue=dispatcher.enqueue,
+    )
     return _command_response(creation)
 
 
@@ -91,26 +78,13 @@ async def create_thread_command_run(
     idempotency_key: IdempotencyKey = None,
 ) -> CommandRunResponse:
     del request
-    try:
-        creation = await service.create_or_get_command_run(
-            user_context,
-            body,
-            idempotency_key=idempotency_key,
-            enqueue=dispatcher.enqueue,
-            thread_id=thread_id,
-        )
-    except IdempotencyConflictError as exc:
-        raise ApiProblem(
-            status_code=409,
-            code="IDEMPOTENCY_CONFLICT",
-            message=str(exc),
-        ) from exc
-    except ActiveThreadRunError as exc:
-        raise ApiProblem(
-            status_code=409,
-            code="COMMAND_ALREADY_IN_PROGRESS",
-            message=str(exc),
-        ) from exc
+    creation = await service.create_or_get_command_run(
+        user_context,
+        body,
+        idempotency_key=idempotency_key,
+        enqueue=dispatcher.enqueue,
+        thread_id=thread_id,
+    )
     return _command_response(creation)
 
 

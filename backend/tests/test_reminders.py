@@ -24,11 +24,11 @@ from app.domain.reminders import (
 from app.domain.tasks import TaskItemCreate, TaskItemUpdate, TaskStatus
 from app.models.reminders import ReminderDeliveryRow
 from app.models.scheduling import CalendarEntryRow
-from app.repositories.reminder_repositories import (
+from app.repositories.reminder_repository import (
     ReminderDeliveryRepository,
     ReminderSourceRepository,
 )
-from app.services.reminders import (
+from app.services.reminder_service import (
     DeliveryDisposition,
     ReminderService,
     delivery_disposition,

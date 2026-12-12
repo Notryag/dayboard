@@ -14,19 +14,19 @@ from uuid import uuid4
 
 import httpx
 
-from app.eval_clarifications import (
+from app.agent.evals.clarifications import (
     ClarificationFlowExpectation,
     clarification_is_consumed,
     inspect_clarification,
 )
-from app.eval_oracles import (
+from app.agent.evals.oracles import (
     EvalTemplateContext,
     ExpectedScheduleItem,
     evaluate_schedule_expectations,
     render_expectation,
     render_template,
 )
-from app.eval_state import reset_active_schedule
+from app.agent.evals.state import reset_active_schedule
 
 
 TERMINAL_STATUSES = {"completed", "failed", "cancelled", "needs_clarification"}
@@ -796,7 +796,7 @@ async def _main(args: argparse.Namespace) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the quantitative Dayboard Agent Eval corpus.")
     parser.add_argument(
-        "--corpus", type=Path, default=Path(__file__).parents[1] / "evals/agent_eval.json"
+        "--corpus", type=Path, default=Path(__file__).parents[3] / "evals/agent_eval.json"
     )
     parser.add_argument(
         "--base-url",

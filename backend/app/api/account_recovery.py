@@ -14,7 +14,7 @@ from app.schemas.account_recovery import (
     PasswordResetRequest,
     PasswordResetRequestResponse,
 )
-from app.services.account_recovery import deliver_password_reset
+from app.services.account_recovery_service import deliver_password_reset
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 logger = structlog.get_logger(__name__)

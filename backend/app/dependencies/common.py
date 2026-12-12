@@ -24,16 +24,16 @@ from app.integrations.audio_probe import PyavAudioMetadataProbe
 from app.integrations.email import SmtpPasswordResetMailer
 from app.repositories.account_recovery_repository import AccountRecoveryRepository
 from app.repositories.auth_repository import AuthRepository
-from app.repositories.voice_repositories import VoiceTranscriptRepository
-from app.services.account_recovery import AccountRecoveryService
+from app.repositories.voice_repository import VoiceTranscriptRepository
+from app.services.account_recovery_service import AccountRecoveryService
 from app.services.auth_service import AuthService
-from app.services.commands import CommandService
+from app.services.command_service import CommandService
 from app.services.conversation_service import ConversationService
-from app.services.reminders import ReminderService
+from app.services.reminder_service import ReminderService
 from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.services.run_service import AgentRunService
-from app.services.scheduling import SchedulingService
-from app.services.voice import VoiceTranscriptionService
+from app.services.scheduling_service import SchedulingService
+from app.services.voice_service import VoiceTranscriptionService
 
 AUDIO_METADATA_PROBE = PyavAudioMetadataProbe()
 

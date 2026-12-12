@@ -15,7 +15,7 @@ from app.domain.interactions import (
     ClarificationConversationState,
 )
 from app.schemas.conversations import DayboardConversationMessagePage, ThreadCreateRequest
-from app.services.clarifications import public_conversation_state
+from app.services.clarification_service import public_conversation_state
 
 router = APIRouter()
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 from uuid import UUID
 
-from app.repositories.run_repositories import PostgresIdempotencyStore
+from app.repositories.run_repository import PostgresIdempotencyStore
 from app.domain.errors import IdempotencyConflictError
 from app.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from app.domain.identity import UserContext

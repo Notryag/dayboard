@@ -12,7 +12,7 @@ from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.run_result_projection import extract_clarification_payload, project_run_result
 from app.domain.identity import UserContext
 from app.domain.interactions import ClarificationPayload
-from app.services.clarifications import ClarificationService, public_conversation_state
+from app.services.clarification_service import ClarificationService, public_conversation_state
 from app.services.conversation_service import ConversationService
 
 

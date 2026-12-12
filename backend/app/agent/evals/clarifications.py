@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from pydantic import BaseModel, Field, model_validator
 
-from app.eval_oracles import ExpectedScheduleItem, render_template
+from app.agent.evals.oracles import ExpectedScheduleItem, render_template
 
 
 class ClarificationResumeExpectation(BaseModel):

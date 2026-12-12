@@ -7,7 +7,7 @@ import pytest
 
 from app.contracts.account_recovery_ports import PasswordResetRecipient
 from app.core.security import token_digest
-from app.services.account_recovery import AccountRecoveryService
+from app.services.account_recovery_service import AccountRecoveryService
 
 FIXED_NOW = datetime(2026, 7, 24, 9, 0, tzinfo=UTC)
 USER_ID = UUID("00000000-0000-0000-0000-000000000123")

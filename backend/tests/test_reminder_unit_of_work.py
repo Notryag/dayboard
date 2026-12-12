@@ -21,12 +21,12 @@ from app.domain.identity import UserContext
 from app.domain.reminders import ReminderDeliveryStatus, ReminderSourceType
 from app.models.reminders import ReminderDeliveryRow
 from app.models.scheduling import CalendarEntryRow
-from app.repositories.reminder_repositories import (
+from app.repositories.reminder_repository import (
     ReminderDeliveryRepository,
     ReminderSourceRepository,
 )
-from app.repositories.scheduling_repositories import CalendarEntryRepository
-from app.services.reminders import ReminderService
+from app.repositories.scheduling_repository import CalendarEntryRepository
+from app.services.reminder_service import ReminderService
 
 
 class ReminderSourceProjectionFailed(RuntimeError):

@@ -12,7 +12,7 @@ from app.contracts.voice_ports import (
     SpeechToTextProvider,
     TranscriptionError,
 )
-from app.repositories.voice_repositories import VoiceTranscriptRepository
+from app.repositories.voice_repository import VoiceTranscriptRepository
 from app.domain.voice import VoiceTranscript
 
 MIN_AUDIO_DURATION_MS = 500

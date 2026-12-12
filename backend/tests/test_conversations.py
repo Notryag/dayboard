@@ -28,7 +28,7 @@ from app.domain.identity import UserContext
 from app.domain.interactions import ClarificationPayload
 from app.domain.runs import AgentRunStatus
 from app.schemas.commands import CommandRequest
-from app.services.clarifications import ClarificationService
+from app.services.clarification_service import ClarificationService
 
 
 class RecordingRunStream:

@@ -1,11 +1,11 @@
 """Composition root for the Dayboard Reminder service."""
 
 from app.dependencies.session import SessionDep
-from app.repositories.reminder_repositories import (
+from app.repositories.reminder_repository import (
     ReminderDeliveryRepository,
     ReminderSourceRepository,
 )
-from app.services.reminders import ReminderService
+from app.services.reminder_service import ReminderService
 
 
 def build_reminder_service(session: SessionDep) -> ReminderService:

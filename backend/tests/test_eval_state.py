@@ -4,7 +4,7 @@ import json
 
 import httpx
 
-from app.eval_state import reset_active_schedule
+from app.agent.evals.state import reset_active_schedule
 
 
 async def test_eval_reset_cancels_active_schedule_through_versioned_apis() -> None:

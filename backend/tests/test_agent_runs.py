@@ -16,8 +16,8 @@ from app.domain.identity import UserContext
 from app.domain.interactions import ClarificationPayload
 from app.domain.runs import AgentRunStatus
 from app.models.runs import AgentRunRow, IdempotencyKeyRow
-from app.repositories.run_repositories import AgentRunEventRepository, PostgresIdempotencyStore
-from app.services.clarifications import ClarificationService
+from app.repositories.run_repository import AgentRunEventRepository, PostgresIdempotencyStore
+from app.services.clarification_service import ClarificationService
 from app.dependencies.commands import build_command_service
 from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 

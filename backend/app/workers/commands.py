@@ -17,7 +17,7 @@ from app.dependencies.conversation_and_runs import build_conversation_service, b
 from app.dependencies.reminders import build_reminder_service
 from app.dependencies.runs import build_run_execution_scope
 from app.domain.identity import UserContext
-from app.repositories.run_repositories import PostgresIdempotencyStore
+from app.repositories.run_repository import PostgresIdempotencyStore
 from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 
 logger = structlog.get_logger(__name__)

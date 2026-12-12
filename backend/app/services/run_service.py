@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from app.repositories.run_repositories import AgentRunEventRepository, AgentRunRepository
+from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
 from app.domain.errors import RunNotFoundError
 from app.domain.events import (
     EventExtensionEnvelope,

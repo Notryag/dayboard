@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from app.repositories.conversation_repositories import (
+from app.repositories.conversation_repository import (
     ConversationStateRepository,
     ConversationThreadRepository,
 )
-from app.repositories.run_repositories import (
+from app.repositories.run_repository import (
     AgentRunEventRepository,
     AgentRunRepository,
     PostgresIdempotencyStore,

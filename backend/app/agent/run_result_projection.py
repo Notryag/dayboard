@@ -15,7 +15,7 @@ from app.domain.execution import (
 from app.agent.budget import ProviderBudgetExceeded
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.presentation import public_text
-from app.services.clarifications import ClarificationService
+from app.services.clarification_service import ClarificationService
 from app.contracts.conversation_presentations import build_dayboard_presentation
 from app.domain.interactions import (
     CalendarEntryChoiceOption,

@@ -14,7 +14,7 @@ from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.domain.events import EventExtensionEnvelope
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunEventCategory
-from app.repositories.run_repositories import AgentRunEventRepository
+from app.repositories.run_repository import AgentRunEventRepository
 from app.schemas.conversations import ScheduleResultPart
 from app.services.conversation_service import ConversationService
 

@@ -4,9 +4,9 @@ from datetime import datetime
 
 import httpx
 
-from app import eval_runner
-from app.eval_clarifications import ClarificationFlowExpectation, inspect_clarification
-from app.eval_oracles import BEIJING_TIMEZONE, EvalTemplateContext, ExpectedScheduleItem
+from app.agent.evals import runner as eval_runner
+from app.agent.evals.clarifications import ClarificationFlowExpectation, inspect_clarification
+from app.agent.evals.oracles import BEIJING_TIMEZONE, EvalTemplateContext, ExpectedScheduleItem
 
 
 async def test_clarification_oracle_validates_source_and_calendar_options() -> None:

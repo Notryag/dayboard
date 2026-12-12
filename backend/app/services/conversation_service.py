@@ -5,11 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.repositories.conversation_repositories import (
+from app.repositories.conversation_repository import (
     ConversationStateRepository,
     ConversationThreadRepository,
 )
-from app.repositories.run_repositories import AgentRunEventRepository
+from app.repositories.run_repository import AgentRunEventRepository
 from app.domain.conversations import (
     ConversationMessage,
     ConversationMessagePage,

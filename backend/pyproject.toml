@@ -35,7 +35,7 @@ north = { git = "https://github.com/Notryag/north-agent.git", rev = "4f86423", s
 
 [project.scripts]
 dayboard-api = "app.main:main"
-dayboard-eval = "app.eval_runner:main"
+dayboard-eval = "app.agent.evals.runner:main"
 
 [tool.ruff]
 line-length = 100

@@ -5,7 +5,7 @@ from datetime import datetime
 import httpx
 import pytest
 
-from app.eval_oracles import (
+from app.agent.evals.oracles import (
     BEIJING_TIMEZONE,
     EvalTemplateContext,
     ExpectedScheduleItem,

@@ -9,8 +9,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import eval_runner as agent_eval
-from app.eval_oracles import BEIJING_TIMEZONE, EvalTemplateContext, ExpectedScheduleItem
+from app.agent.evals import runner as agent_eval
+from app.agent.evals.oracles import BEIJING_TIMEZONE, EvalTemplateContext, ExpectedScheduleItem
 
 
 def test_agent_eval_corpus_has_required_size_and_categories() -> None:

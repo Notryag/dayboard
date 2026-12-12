@@ -10,8 +10,8 @@ from app.domain.calendar import CalendarEntry, CalendarEntryCreate, CalendarTimi
 from app.domain.identity import UserContext
 from app.domain.reminders import CALENDAR_REMINDER_DELIVERY_GRACE, ReminderSourceType
 from app.domain.tasks import TaskItem, TaskItemCreate, TaskItemUpdate, TaskStatus
-from app.repositories.reminder_repositories import ReminderDeliveryRepository
-from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
+from app.repositories.reminder_repository import ReminderDeliveryRepository
+from app.repositories.scheduling_repository import CalendarEntryRepository, TaskItemRepository
 from app.schemas.scheduling import CalendarEntryView, SchedulePage, TaskItemView
 from app.services.schedule_queries import list_calendar_entries, list_task_items
 

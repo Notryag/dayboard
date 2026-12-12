@@ -28,8 +28,8 @@ from app.domain.interactions import (
 )
 from app.domain.runs import AgentRunStatus
 from app.models.conversations import ConversationThreadRow
-from app.repositories.run_repositories import AgentRunEventRepository, AgentRunRepository
-from app.services.clarifications import ClarificationService
+from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
+from app.services.clarification_service import ClarificationService
 
 
 @pytest.mark.parametrize("key", ["", "x" * 201])

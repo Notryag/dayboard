@@ -8,7 +8,7 @@ import pytest
 
 from app.domain.identity import UserContext
 
-from app.services.voice import (
+from app.services.voice_service import (
     VoiceProviderFailure,
     VoiceTranscriptTransitionError,
     VoiceTranscriptionService,

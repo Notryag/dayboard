@@ -21,7 +21,7 @@ from app.dependencies.resources import get_speech_provider
 from app.domain.identity import UserContext
 from app.domain.voice import VoiceTranscript
 from app.schemas.voice import VoiceCapabilities, VoiceStartupMetricRequest
-from app.services.voice import (
+from app.services.voice_service import (
     MIN_AUDIO_DURATION_MS,
     VoiceAudioTooLongError,
     VoiceAudioTooShortError,

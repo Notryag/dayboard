@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from app.domain.identity import UserContext
 from app.domain.tasks import TaskStatus
-from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
+from app.repositories.scheduling_repository import CalendarEntryRepository, TaskItemRepository
 from app.schemas.scheduling import CalendarEntryView, SchedulePage, TaskItemView
 from app.timezones import resolve_local_date_window
 

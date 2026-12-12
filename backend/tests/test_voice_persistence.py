@@ -10,8 +10,8 @@ from app.db.session import SessionLocal
 from app.domain.identity import UserContext
 from app.domain.voice import VoiceTranscriptStatus
 from app.models.voice import VoiceTranscriptRow
-from app.repositories.voice_repositories import VoiceTranscriptRepository
-from app.services.voice import VoiceTranscriptionService
+from app.repositories.voice_repository import VoiceTranscriptRepository
+from app.services.voice_service import VoiceTranscriptionService
 
 
 async def test_voice_processing_is_visible_during_external_provider_call(

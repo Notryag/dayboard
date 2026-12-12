@@ -6,11 +6,11 @@ from contextlib import asynccontextmanager
 from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.db.session import SessionLocal
 from app.dependencies.session import SessionDep
-from app.repositories.conversation_repositories import (
+from app.repositories.conversation_repository import (
     ConversationStateRepository,
     ConversationThreadRepository,
 )
-from app.repositories.run_repositories import AgentRunEventRepository, AgentRunRepository
+from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
 from app.services.conversation_service import ConversationService
 from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.services.run_service import AgentRunService

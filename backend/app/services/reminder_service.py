@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
-from app.repositories.reminder_repositories import ReminderDeliveryRepository, ReminderSourceRepository
+from app.repositories.reminder_repository import ReminderDeliveryRepository, ReminderSourceRepository
 from app.domain.identity import UserContext
 from app.domain.reminders import (
     CALENDAR_REMINDER_DELIVERY_GRACE,

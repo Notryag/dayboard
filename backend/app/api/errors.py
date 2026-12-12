@@ -11,8 +11,10 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.domain.errors import (
+    ActiveThreadRunError,
     ConversationArchivedError,
     ConversationNotFoundError,
+    IdempotencyConflictError,
     IdentifierAlreadyRegisteredError,
     RunNotFoundError,
 )
@@ -23,10 +25,10 @@ from app.services.auth_service import (
     InvalidEvalIdentityError,
     InvalidEvalTokenError,
 )
-from app.services.commands import CommandQueueUnavailableError
-from app.services.reminders import ReminderNotFoundError, ReminderStateConflictError
+from app.services.command_service import CommandQueueUnavailableError
+from app.services.reminder_service import ReminderNotFoundError, ReminderStateConflictError
 from app.services.schedule_queries import InvalidScheduleCursor, InvalidScheduleRange
-from app.services.scheduling import (
+from app.services.scheduling_service import (
     CalendarEntryNotFoundError,
     ScheduleItemConflictError,
     TaskItemNotFoundError,
@@ -47,6 +49,8 @@ AUTH_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
 }
 
 SERVICE_ERRORS: dict[type[Exception], tuple[int, str]] = {
+    ActiveThreadRunError: (409, "COMMAND_ALREADY_IN_PROGRESS"),
+    IdempotencyConflictError: (409, "IDEMPOTENCY_CONFLICT"),
     CalendarEntryNotFoundError: (404, "CALENDAR_ENTRY_NOT_FOUND"),
     TaskItemNotFoundError: (404, "TASK_ITEM_NOT_FOUND"),
     ScheduleItemConflictError: (409, "SCHEDULE_ITEM_CONFLICT"),

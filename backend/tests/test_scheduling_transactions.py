@@ -11,8 +11,8 @@ from app.dependencies.scheduling import build_scheduling_service
 from app.domain.calendar import CalendarEntryCreate, Reminder
 from app.domain.identity import UserContext
 from app.models.scheduling import CalendarEntryRow
-from app.repositories.scheduling_repositories import CalendarEntryRepository, TaskItemRepository
-from app.services.scheduling import SchedulingService
+from app.repositories.scheduling_repository import CalendarEntryRepository, TaskItemRepository
+from app.services.scheduling_service import SchedulingService
 
 
 class ReminderWriteFailed(RuntimeError):

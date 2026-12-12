@@ -5,9 +5,9 @@ from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.dependencies.conversation_and_runs import build_run_coordinator
 from app.dependencies.session import SessionDep
 from app.domain.execution import RunExecutionFailure
-from app.services.clarifications import ClarificationService
+from app.services.clarification_service import ClarificationService
 from app.services.command_submission_service import CommandSubmissionService
-from app.services.commands import CommandService
+from app.services.command_service import CommandService
 from app.services.idempotency_service import IdempotencyService
 from app.services.run_execution_coordinator import RunExecutionCoordinator
 

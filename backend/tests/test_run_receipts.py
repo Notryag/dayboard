@@ -11,7 +11,7 @@ from app.db.session import SessionLocal
 from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
 from app.models.runs import AgentRunEventRow, AgentRunRow
 from app.models.scheduling import TaskItemRow
-from app.repositories.run_repositories import AgentRunEventRepository
+from app.repositories.run_repository import AgentRunEventRepository
 from app.dependencies.commands import build_submission_service
 from app.services.run_receipts import RECEIPT_EVENT, load_run_receipts
 from app.services.run_recovery import recover_stale_running_runs

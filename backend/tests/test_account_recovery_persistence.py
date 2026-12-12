@@ -18,7 +18,7 @@ from app.models.identity import (
 )
 from app.repositories.account_recovery_repository import AccountRecoveryRepository
 from app.repositories.auth_repository import AuthRepository
-from app.services.account_recovery import AccountRecoveryService, token_digest
+from app.services.account_recovery_service import AccountRecoveryService, token_digest
 
 
 class FastPasswordHasher:
