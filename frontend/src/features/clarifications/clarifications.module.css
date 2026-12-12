@@ -40,8 +40,3 @@
   font-size: var(--font-size-ui);
   font-weight: var(--font-weight-semibold);
 }
-
-.optionTime {
-  color: var(--dayboard-color-text-muted);
-  font-size: var(--font-size-caption);
-}

@@ -1,6 +1,6 @@
 # Dayboard 数据库设计
 
-Dayboard 通过 [SQLAlchemy 模型](../../backend/app/models/) 和 [Alembic 迁移](../../backend/alembic/versions/) 管理 10 张 PostgreSQL 业务表。这个数字不含迁移版本表和 North 管理的 LangGraph 检查点表。Redis 负责队列、限流、锁和实时流，详见[系统架构](./architecture.md)。
+Dayboard 通过 [SQLAlchemy 模型](../../backend/app/models/) 和 [Alembic 迁移](../../backend/alembic/versions/) 管理 9 张 PostgreSQL 业务表。这个数字不含迁移版本表和 North 管理的 LangGraph 检查点表。Redis 负责队列、限流、锁和实时流，详见[系统架构](./architecture.md)。
 
 ## 核心关系
 
@@ -9,7 +9,6 @@ Dayboard 通过 [SQLAlchemy 模型](../../backend/app/models/) 和 [Alembic 迁�
 ```mermaid
 erDiagram
     users ||--o{ conversation_threads : "会话"
-    conversation_threads ||--o| conversation_states : "当前交互"
     conversation_threads ||--o{ agent_runs : "执行"
     conversation_threads ||--o{ agent_run_events : "会话内排序"
     agent_runs ||--o{ agent_run_events : "事件"
@@ -37,7 +36,6 @@ erDiagram
 | 表 | 粒度和约束 |
 | --- | --- |
 | `conversation_threads` | 一条聊天会话，保存标题、归档状态和摘要。每个用户最多一个未删除的主会话 |
-| `conversation_states` | 每个会话最多一行，保存需要校验的日程或任务候选项、问题、版本和过期时间。普通澄清随助手消息保存 |
 | `agent_runs` | 一次命令执行，保存状态、时间、错误和消息摘要。同一用户同一会话最多一个未删除的排队中或运行中 Run |
 | `agent_run_events` | 一条消息或执行事件，按会话内的 `seq` 排序，`(thread_id, seq)` 唯一 |
 | `provider_usage_records` | 每个用户每个 Run 最多一条模型用量结算记录 |
@@ -47,7 +45,7 @@ erDiagram
 ### 聊天页面从哪里读消息
 
 1. [CommandService](../../backend/app/services/command_service.py) 创建 Run，保存可见的 `message.human`，提交成功后再入队。
-2. 如果展示文字与执行输入不同，还会写一条 `agent.input`。例如用户点选会议后，界面显示“选择‘产品评审’”，执行输入还会包含用于定位该日程的信息。
+2. 普通输入和按钮选择统一保存为 `message.human`。Worker 仍能读取升级前已入队的 `agent.input`。
 3. 助手回复和结果卡片写入 `message.ai`。同一用户同一 Run 的 `message.human` 和 `message.ai` 各最多一条，助手结果可以更新。
 4. [消息接口](../../backend/app/api/conversations.py)通过 [ConversationService](../../backend/app/services/conversation_service.py) 调用 [事件仓储](../../backend/app/repositories/run_repository.py)，按用户、会话和 `category = 'message'` 过滤，使用游标分页。工具调用日志和内部执行输入不会作为聊天消息返回。
 

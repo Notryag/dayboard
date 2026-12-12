@@ -59,7 +59,6 @@ type FixtureState = {
   account: Json | null;
   activeRun: Json | null;
   calendars: CalendarEntry[];
-  clarification: Json | null;
   messages: Json[];
   requests: Array<{ method: string; path: string; body: unknown }>;
   reminders: ReminderDelivery[];
@@ -69,7 +68,6 @@ type FixtureState = {
   voiceAvailable: boolean;
   voiceTranscript: string;
   onCommand?: (message: string, state: FixtureState, runId: string) => RunSpec;
-  onClarification?: (optionKey: string, state: FixtureState) => RunSpec;
 };
 
 const now = "2026-07-21T08:00:00Z";
@@ -160,7 +158,6 @@ export async function installApiFixture(
     account: account(),
     activeRun: null,
     calendars: [],
-    clarification: null,
     messages: [],
     requests: [],
     reminders: [],
@@ -266,8 +263,6 @@ export async function installApiFixture(
         next_cursor: start > 0 ? state.messages[start].id : null,
       });
     }
-    const stateMatch = path.match(/^\/api\/threads\/([^/]+)\/state$/);
-    if (stateMatch) return json(route, state.clarification);
     const activeMatch = path.match(/^\/api\/threads\/([^/]+)\/active-run$/);
     if (activeMatch) return json(route, state.activeRun);
     const commandMatch = path.match(/^\/api\/threads\/([^/]+)\/command-runs$/);
@@ -300,17 +295,6 @@ export async function installApiFixture(
         });
       }
       return json(route, { run_id: runId, status: "queued", thread_id: commandMatch[1] });
-    }
-    const clarificationMatch = path.match(/^\/api\/threads\/([^/]+)\/clarification-responses$/);
-    if (clarificationMatch && method === "POST") {
-      const runId = `run-${++sequence}`;
-      const spec = state.onClarification?.(String((body as Json).option_key), state) ?? {
-        events: [{ type: "run_completed", data: { content: "已处理完成。", parts: [] } }],
-      };
-      state.runs.set(runId, spec);
-      state.activeRun = { id: runId, status: "running", last_ai_message: null };
-      state.clarification = null;
-      return json(route, { run_id: runId, status: "queued", thread_id: clarificationMatch[1] });
     }
     const streamMatch = path.match(/^\/api\/runs\/([^/]+)\/events\/stream$/);
     if (streamMatch) {

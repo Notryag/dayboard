@@ -38,7 +38,6 @@ const errorMessageKeys: Record<string, string> = {
   RUN_NOT_FOUND: "errors.runNotFound",
   COMMAND_ALREADY_IN_PROGRESS: "errors.commandInProgress",
   IDEMPOTENCY_CONFLICT: "errors.idempotencyConflict",
-  CLARIFICATION_CONFLICT: "errors.clarificationConflict",
   CALENDAR_ENTRY_NOT_FOUND: "errors.calendarNotFound",
   TASK_ITEM_NOT_FOUND: "errors.taskNotFound",
   SCHEDULE_ITEM_CONFLICT: "errors.scheduleConflict",

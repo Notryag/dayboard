@@ -10,7 +10,6 @@ from uuid import uuid4
 import pytest
 
 from app.services.run_execution_coordinator import RunExecutionCoordinator
-from app.services.clarification_service import ClarificationService
 from app.services.command_service import CommandService
 from app.domain.conversations import (
     ConversationRole,
@@ -20,7 +19,6 @@ from app.domain.conversations import (
 from app.domain.errors import (
     ConversationArchivedError,
     IdempotencyConflictError,
-    InteractionConflictError,
 )
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
@@ -68,7 +66,6 @@ def _commands(unit_of_work) -> CommandService:
         unit_of_work=unit_of_work,
         conversations=execution.conversations,
         runs=execution.runs,
-        clarifications=ClarificationService(execution.conversations),
         on_enqueue_failure=AsyncMock(),
     )
 
@@ -99,12 +96,6 @@ def _unit_of_work():
             get_or_create_primary=AsyncMock(),
             update_summary=AsyncMock(),
         ),
-        states=SimpleNamespace(
-            get=AsyncMock(),
-            set_interaction=AsyncMock(),
-            consume_interaction=AsyncMock(),
-            clear_interaction=AsyncMock(),
-        ),
         runs=SimpleNamespace(
             find_retry=AsyncMock(return_value=None),
             create=AsyncMock(),
@@ -117,7 +108,6 @@ def _unit_of_work():
         events=SimpleNamespace(
             append=AsyncMock(),
             append_message_once=AsyncMock(side_effect=append_message_once),
-            append_execution_input_once=AsyncMock(),
             get_execution_input_for_run=AsyncMock(return_value=None),
             get_message_for_run=AsyncMock(),
             list_for_run=AsyncMock(),
@@ -217,60 +207,6 @@ def test_command_submission_rolls_back_conflicts_and_partial_writes() -> None:
     asyncio.run(scenario())
 
 
-def test_command_submission_consumes_interaction_in_the_creation_transaction() -> None:
-    async def scenario() -> None:
-        context = _context()
-        unit_of_work = _unit_of_work()
-        thread = _thread(context)
-        run = _run(context, thread.id)
-        unit_of_work.threads.get.return_value = thread
-        unit_of_work.states.consume_interaction.return_value = SimpleNamespace(version=2)
-        unit_of_work.runs.create.return_value = run
-
-        result = await _commands(unit_of_work).submit(
-            context,
-            input_message="continue",
-            thread_id=thread.id,
-            consume_interaction_version=1,
-        )
-
-        assert result.created
-        unit_of_work.states.consume_interaction.assert_awaited_once()
-        unit_of_work.runs.create.assert_awaited_once()
-        unit_of_work.events.append_message_once.assert_awaited_once()
-        unit_of_work.events.append_execution_input_once.assert_not_awaited()
-        unit_of_work.commit.assert_awaited_once()
-        unit_of_work.rollback.assert_not_awaited()
-
-    asyncio.run(scenario())
-
-
-def test_command_submission_persists_distinct_trusted_execution_input() -> None:
-    async def scenario() -> None:
-        context = _context()
-        unit_of_work = _unit_of_work()
-        thread = _thread(context)
-        run = _run(context, thread.id)
-        unit_of_work.threads.get.return_value = thread
-        unit_of_work.runs.create.return_value = run
-
-        await _commands(unit_of_work).submit(
-            context,
-            input_message='{"candidate_id":"trusted-id"}',
-            conversation_message="选择候选案例",
-            thread_id=thread.id,
-        )
-
-        unit_of_work.events.append_execution_input_once.assert_awaited_once_with(
-            context,
-            thread_id=thread.id,
-            run_id=run.id,
-            content='{"candidate_id":"trusted-id"}',
-        )
-
-    asyncio.run(scenario())
-
-
 def test_command_submission_rejects_an_archived_thread_before_writing() -> None:
     async def scenario() -> None:
         context = _context()
@@ -290,54 +226,5 @@ def test_command_submission_rejects_an_archived_thread_before_writing() -> None:
         unit_of_work.events.append_message_once.assert_not_awaited()
         unit_of_work.commit.assert_not_awaited()
         unit_of_work.rollback.assert_awaited_once()
-
-    asyncio.run(scenario())
-
-
-def test_command_submission_rolls_back_when_interaction_compare_and_swap_fails() -> None:
-    async def scenario() -> None:
-        context = _context()
-        unit_of_work = _unit_of_work()
-        thread = _thread(context)
-        unit_of_work.threads.get.return_value = thread
-        unit_of_work.states.consume_interaction.return_value = None
-
-        with pytest.raises(InteractionConflictError):
-            await _commands(unit_of_work).submit(
-                context,
-                input_message="continue",
-                thread_id=thread.id,
-                consume_interaction_version=1,
-            )
-
-        unit_of_work.runs.create.assert_not_awaited()
-        unit_of_work.events.append.assert_not_awaited()
-        unit_of_work.events.append_message_once.assert_not_awaited()
-        unit_of_work.commit.assert_not_awaited()
-        unit_of_work.rollback.assert_awaited_once()
-
-    asyncio.run(scenario())
-
-
-def test_command_submission_finds_an_idempotent_retry_before_reading_interaction() -> None:
-    async def scenario() -> None:
-        context = _context()
-        unit_of_work = _unit_of_work()
-        existing = _run(context, uuid4())
-        unit_of_work.runs.find_retry.return_value = existing
-        result = await _commands(unit_of_work).create_or_get_clarification_run(
-            context,
-            thread_id=existing.thread_id,
-            state_version=1,
-            option_key="candidate_1",
-            idempotency_key="request-1",
-        )
-
-        assert result is not None
-        assert not result.created
-        assert result.run_id == existing.id
-        unit_of_work.states.get.assert_not_awaited()
-        unit_of_work.runs.create.assert_not_awaited()
-        unit_of_work.commit.assert_awaited_once()
 
     asyncio.run(scenario())

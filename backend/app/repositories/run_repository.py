@@ -348,26 +348,6 @@ class AgentRunEventRepository:
             extension=extension,
         )
 
-    async def append_execution_input_once(
-        self,
-        context: UserContext,
-        *,
-        thread_id: UUID,
-        run_id: UUID,
-        content: str,
-    ) -> AgentRunEvent:
-        existing = await self._get_event_row(context, run_id, "agent.input")
-        if existing is not None:
-            return agent_run_event_from_row(existing)
-        return await self.append(
-            context,
-            thread_id=thread_id,
-            run_id=run_id,
-            event_type="agent.input",
-            category=AgentRunEventCategory.model,
-            content=content,
-        )
-
     async def list_for_run(
         self,
         context: UserContext,

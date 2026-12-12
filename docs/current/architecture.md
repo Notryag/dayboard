@@ -158,7 +158,7 @@ HTTP 功能沿 `api` → `services` → `repositories` 调用。Router 负责解
 
 可信 `UserContext` 从普通 Bearer 会话或专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
 
-普通命令和澄清回复由 `CommandService` 校验幂等键并提交，只有新建的 Run 在提交成功后入队。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 管理跨仓储写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`app.dependencies.commands` 组装命令服务，`app.dependencies.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
+普通命令和澄清回复由 `CommandService` 校验幂等键并提交，只有新建的 Run 在提交成功后入队。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 管理跨仓储写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`app.dependencies.commands` 组装命令服务，`app.dependencies.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。
 
 `CalendarService` 和 `TaskService` 分别处理日程和任务的查询与写入，共用分页、时间范围校验和提醒同步逻辑。调度写入和 Reminder Outbox 共用一个事务，HTTP 请求的写依赖统一提交。`SchedulingToolService` 在业务数据、回执和展示卡片全部写入后提交，失败时回滚整个事务。SQLAlchemy row mapping 位于 `app.repositories`。
 
@@ -172,9 +172,9 @@ Provider Usage 在 Run 到达其权威终态后，通过一个狭窄的 settleme
 
 `ConversationService` 直接依赖 Thread、Run Event 和 Conversation State 三个 store。独立的会话接口通过同一个 `AsyncSession` 装配这三个 repository。需要跨模块原子写入时，调用方传入同一个 Run 生命周期事务 中的 store，并负责提交。Command submission 会原子地 claim idempotency key，resolve 或 create Thread，创建 Run 和 `run.created` event，并追加 `message.human` event。Run lifecycle transitions 与 durable conversation updates 共享该显式 Unit of Work。PostgreSQL 的 Run-event sequence allocation 会锁定 parent Thread，因此不同 Run 的 events 不能选择相同的 Thread-level `max(seq) + 1` 值。
 
-`RunExecutionCoordinator` 负责通用 execution lifecycle。它在调用 external work 前提交 `queued -> running`，等待模型前结束任何 read transaction，并使用 row lock 原子地持久化 terminal Run state、assistant message 和可选的 Interaction。注入的 Dayboard driver 负责 North execution、runtime-event projection、schedule presentation assembly、usage settlement 和 StreamBridge publication。其 runtime journal 为每个 durable event 打开一个新的 Run 生命周期事务，而不是共享 Run 的 main session。North lifecycle callbacks 传递 typed `RuntimeExecutionResult`；Dayboard 在 North 发出 end sentinel 之前将其投影为应用层 outcome，因此浏览器观察到 stream completion 时，PostgreSQL 已经处于 terminal 状态。Redis 只携带 `run_id`；worker 从 Run 重新加载 user ID 和 Thread，再从 event journal 加载 execution input，并为该 Run 组装新的 driver。普通 turn 执行 `message.human` content；clarification continuation 则可以使用独立且可信的 `agent.input` event，同时在 conversation history 中保留安全的面向用户文本。
+`RunExecutionCoordinator` 负责通用 execution lifecycle。它在调用 external work 前提交 `queued -> running`，等待模型前结束任何 read transaction，并使用 row lock 原子地持久化 terminal Run state、assistant message 和文字建议。注入的 Dayboard driver 负责 North execution、runtime-event projection、schedule presentation assembly、usage settlement 和 StreamBridge publication。其 runtime journal 为每个 durable event 打开一个新的 Run 生命周期事务，而不是共享 Run 的 main session。North lifecycle callbacks 传递 typed `RuntimeExecutionResult`；Dayboard 在 North 发出 end sentinel 之前将其投影为应用层 outcome，因此浏览器观察到 stream completion 时，PostgreSQL 已经处于 terminal 状态。Redis 只携带 `run_id`；worker 从 Run 重新加载 user ID 和 Thread，再从 event journal 加载 execution input，并为该 Run 组装新的 driver。新命令统一执行 `message.human`，升级前入队的命令仍兼容已有的 `agent.input`。
 
-普通澄清的文字建议随助手消息保存，点击等同于发送文字。对于需要校验的日程或任务选择，应用层拥有带版本的 `PendingInteraction` envelope 及 compare-and-consume lifecycle，而 Dayboard 拥有并校验带版本的 clarification payload。Clarification continuation 在一个 transaction 中完成 idempotency claim、expected-state-version consumption、Run 和 `run.created` event 以及 user message。相同的 retries 会在要求已经 consumed 的 Interaction 之前找到现有 Run；相互竞争的 choices 不能同时创建 continuation。公开的 Dayboard state schema 只包含 presentation options，从不包含可信的 candidate IDs 或 row versions。North 可以在 per-Run graph state 中暂存 `clarification_request`，但只以 typed `ClarificationRequest` 的形式暴露给 Dayboard。Dayboard 将它与当前 Run 的澄清工具通过候选组 key 明确选定的可信搜索快照组合，而不是从 presentation parts 推断候选，也不解释 graph dictionaries 或 ToolMessages；具体协议见 [Agent 工具规范](agent/tools.md)。该 signal 不是 durable application truth：应用层 `PendingInteraction` 是 refresh、跨设备恢复、expiry 和 CAS consumption 的唯一权威。
+澄清问题及选项随助手消息保存。所有回答使用普通命令接口，在同一 Thread 创建新 Run。见 [Run 生命周期](run-lifecycle.md#澄清)。
 
 应用层还拥有通用 `PresentationEnvelope` 的 identity、schema version、persistence 和 replay contract。Dayboard 拥有 `dayboard.schedule-results@1`，校验每个 schedule part，并只将该已知 kind 和 version 投影到 public message API。PostgreSQL 将 envelope 存储为独立的 kind、version 和 JSONB payload columns；database constraint 只允许 assistant messages 携带 presentation。Run status 不会复制到 payload，因为 Run row 才是权威。未知的 product kinds 或 versions 对应用层保持不透明，不会被解释为 Dayboard cards；已知 Dayboard version 的 malformed payload 会校验失败。
 
@@ -233,7 +233,7 @@ Dayboard theme colors 来源于 `--dayboard-color-*` variables，并映射到 sh
 ```mermaid
 flowchart TB
     PG[(Dayboard PostgreSQL)] --> ProductData[Users, sessions, schedules, reminders]
-    PG --> PlatformData[Conversations, Runs, Interactions, presentations, durable events]
+    PG --> PlatformData[Conversations, Runs, presentations, durable events]
     PG --> UsageData[Dayboard provider-usage settlement]
     PG --> NorthCheckpoints[North-owned checkpoint tables]
 
@@ -251,7 +251,7 @@ PostgreSQL 存储：
 
 - 账号、密码哈希、偏好与当前登录令牌摘要；
 - calendar entries、tasks、reminders 和 delivery records；
-- conversation threads、messages、compaction summaries 和 clarification state；
+- conversation threads、messages、compaction summaries 和文字建议；
 - Agent Runs、持久化 RuntimeJournal events 和 provider usage settlement；
 - user ID、audit timestamps、soft-deletion state 和 Run correlation。
 

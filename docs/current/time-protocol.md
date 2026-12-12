@@ -57,7 +57,7 @@ ToolMessage.artifact -> complete UTC/offset-aware entity for UI, SSE, and histor
 
 工件可以包含 `start_time`、`end_time`、`due_at`、`timezone` 和审计时间戳。工件数据绝不能序列化到提供商请求中。提供商边界测试必须检查实际发送给模型的消息，并拒绝 ToolMessage 内容中的绝对调度时间戳。
 
-结构化澄清会为 UI 存储完整的呈现候选项。选定候选项恢复 Agent 执行时，Dayboard 创建只包含本地字段和 `row_version` 的模型候选项；不得将工件时间戳复制到生成的用户消息中。
+澄清选项使用用户可读的标题和本地时间。选择后重新查询目标，变更时使用查询返回的最新版本。
 
 ## 数据库转换
 
@@ -113,4 +113,4 @@ Agent 检查点使用 `dayboard-time-v2` 命名空间。每次主模型请求前
 7. 相邻条目彼此独立；缩短第一个条目会产生间隔，不会移动下一个条目。
 8. 每次变更都会递增 `row_version`，过期版本会原子失败。
 9. 锚点创建会拒绝过期的 `expected_anchor_row_version`。
-10. 澄清恢复只发送本地字段和版本。
+10. 澄清选项只发送可读文字，不含内部 ID 和版本。

@@ -43,7 +43,7 @@ flowchart TD
 | Calendar、task、reminder 或 voice state rule | `app.domain` | API、ORM rows、North |
 | Product use case 或 deterministic orchestration | `app.services` | FastAPI routes、repositories |
 | use case 所需的 provider、执行和事务接口 | `app.contracts` | API schemas |
-| Conversation、Run、Interaction、封装生命周期 | `app.domain`、`app.services` | 调度领域、North |
+| Conversation、Run、封装生命周期 | `app.domain`、`app.services` | 调度领域、North |
 | Prompt、模型可见 schema、工具绑定、运行时投影 | `app.agent` | 应用服务、领域实体 |
 | Serialized scheduling tool operation | `SchedulingToolService`、`CalendarService` 和 `TaskService` | North、API routes |
 | SQL 查询、锁、row mapping | `app.repositories` | services、domain |
@@ -88,7 +88,7 @@ domain
 
 ### Dayboard 领域
 
-- **用途：** 确定性的 身份、Conversation、Run、Interaction、Calendar、Task、Reminder 和 Voice state 与 validation。
+- **用途：** 确定性的 身份、Conversation、Run、Calendar、Task、Reminder 和 Voice state 与 validation。
 - **负责：** product entities、timing shapes、statuses、value objects 和 state rules。
 - **公共契约：** application ports 和 adapters 消费的 domain records。
 - **允许的依赖：** standard library 和 framework-free validation。
@@ -99,7 +99,7 @@ domain
 ### Dayboard 服务和应用契约
 
 - **用途：** `services/` 执行产品用例与业务流程，`app/` 保存共享应用契约和展示模型。
-- **负责：** Conversation、Run、幂等提交、Scheduling、Reminder、Voice、Auth、clarification、query、recovery 以及面向 command 的 product policy。
+- **负责：** Conversation、Run、幂等提交、Scheduling、Reminder、Voice、Auth、query、recovery 以及面向 command 的 product policy。
 - **公共契约：** application services，以及 外部提供商、运行时和事务接口。
 - **允许的依赖：** Dayboard Domain、同层的应用接口和具体 Repository。
 - **禁止的依赖：** API、composition、integrations、workers、North、FastAPI、SQLAlchemy、ORM models 和数据库 Session。
@@ -111,7 +111,7 @@ domain
 - **用途：** Dayboard prompt、model-visible tools、dynamic binding、North assembly、stream projection、compact receipts、presentation artifacts 和 Run execution bridge。
 - **负责：** scheduling language policy，以及 North runtime output 到应用层 execution outcomes 的转换。
 - **预算：** `agent/budget.py` 从模型回调提取请求和用量。`services/provider_budget_service.py` 负责用户和模型维度的配额，以及同一 Run 内主模型与摘要模型共享的预算预留和结算。
-- **结果：** `agent/run_result_projection.py` 解析 North 输出并核对候选绑定。`clarification_service.py` 生成澄清选项，`run_service.py` 将失败原因转换成用户提示。
+- **结果** `agent/run_result_projection.py` 将 North 的回复和澄清建议转换为消息，`run_service.py` 将失败原因转换成用户提示。
 - **公共契约：** Agent factory、`DayboardRunExecutionDriver`、result projectors、tool schemas。
 - **允许的依赖：** North、Dayboard 业务契约和 Service。由依赖模块组装工具，并注入进度事件写入函数。
 - **禁止的依赖：** Agent 模块不能直接导入 API、数据库、Repository 或依赖组装模块。Run 驱动也不能导入配置模块。
@@ -170,8 +170,7 @@ domain
 | --- | --- | --- | --- |
 | Command submission | PostgreSQL 中的应用层 Thread/Run/event rows | Run 幂等键检查 + Thread resolution + queued Run + `message.human` + `run.created` events | 相同 retry 会解析到已有 Run |
 | Run transition | 应用层 Run 和 durable event | compare-and-transition + corresponding event | model execution 在 transaction 外执行 |
-| Run completion | 应用层 Run、assistant message、presentation、可选 Interaction | terminal state + message + presentation/Interaction | PostgreSQL 在 terminal product event/end sentinel 前提交 |
-| Clarification continuation | 应用层 Conversation state 和 Run | Run 幂等键检查 + expected-version consume + new Run/message/event | old Run 保持 terminal；一个 answer 获胜 CAS |
+| Run completion | 应用层 Run、assistant message、presentation | terminal state + message + presentation | PostgreSQL 在 terminal product event/end sentinel 前提交 |
 | Schedule mutation | Calendar/Task 和 Reminder delivery rows；Agent 写入另保存 Run receipt | row-version write + Reminder cancellation/replacement；Agent 边界在同一事务保存版本化成功回执及 assistant 卡片 | product write 和 reminder state 不会分叉；Run 锁串行化写入、幂等回执重放和取消 |
 | Reminder delivery | Reminder delivery 加 source projection | source lock + due claim + delivered/expired/cancelled transition | 先锁 source；queue states 不是 inbox states |
 | Voice transcription | Voice transcript row | commit `processing`；external ASR；独立的 terminal commit | 绝不跨 ASR 持有 transaction |
@@ -184,7 +183,6 @@ domain
 | --- | --- | --- | --- |
 | `PresentationEnvelope` | Dayboard domain/app | Dayboard | conversation history 和 Web |
 | `EventExtensionEnvelope` | Dayboard domain/app | producing Dayboard/North adapter | 仅 durable diagnostics |
-| `PendingInteraction` | Dayboard domain/app | Dayboard clarification schema | continuation API 和 Web |
 | `ToolMessage.content` | North 传输 | Dayboard 紧凑回执 | 模型上下文 |
 | `ToolMessage.artifact` | North transport | Dayboard presentation part | live projection 和 persistence |
 | Browser `RunEvent` | Dayboard API/Web boundary | Dayboard safe projector | 一个 Web reducer |

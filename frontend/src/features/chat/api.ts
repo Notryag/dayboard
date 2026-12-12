@@ -1,4 +1,3 @@
-import type { ClarificationChoiceResponse } from "@/features/clarifications/types";
 import { apiClient, requireApiData } from "@/lib/api/typedClient";
 import type {
   AgentRun,
@@ -22,13 +21,6 @@ export async function getThreadMessages(
       path: { thread_id: threadId },
       query: { before, limit: 30 },
     },
-  });
-  return requireApiData(data);
-}
-
-export async function getConversationState(threadId: string) {
-  const { data } = await apiClient.GET("/api/threads/{thread_id}/state", {
-    params: { path: { thread_id: threadId } },
   });
   return requireApiData(data);
 }
@@ -58,30 +50,6 @@ export async function createCommandRun(
     },
     body,
   });
-  return requireApiData(data);
-}
-
-export async function submitClarificationChoice(
-  threadId: string,
-  body: ClarificationChoiceResponse,
-): Promise<CommandRun> {
-  const { data } = await apiClient.POST(
-    "/api/threads/{thread_id}/clarification-responses",
-    {
-      params: {
-        path: { thread_id: threadId },
-        header: {
-          "Idempotency-Key": [
-            "clarification",
-            threadId,
-            body.state_version,
-            body.option_key,
-          ].join(":"),
-        },
-      },
-      body,
-    },
-  );
   return requireApiData(data);
 }
 

@@ -48,7 +48,7 @@ arq worker 接收 run_id
   -> North 执行唯一的生产环境 agent.astream 循环
   -> tools 提交有范围的产品变更
   -> 生命周期回调投影应用层结果
-  -> 应用层原子地持久化 message、Interaction 和终态 Run 状态
+  -> 应用层原子地持久化 message 和终态 Run 状态
   -> Dayboard 发布终态产品事件
   -> North 发布其 end sentinel
   -> 在终态结果之后独立地幂等结算 provider 用量
@@ -161,7 +161,6 @@ Run 处于活动状态或失败时，紧凑活动视图会展开；成功完成�
 - 终态 Run 状态和结果消息；
 - assistant 会话文本；
 - 位于 `dayboard.schedule-results@1` presentation envelope 中的安全调度结果片段；
-- 必要时的澄清状态；
 - 用于诊断和用量关联的持久化 RuntimeJournal 事件。
 
 应用层只持久化通用执行结果以及展示类型、schema 版本和不透明载荷。Dayboard 在将已知载荷交给应用层之前会进行校验，并在通过公共 API 投影历史时再次校验。UI 使用的完整 UTC 调度快照位于 presentation payload 中，而紧凑的本地时间 ToolMessage 回执仅供模型使用。Run 生命周期状态从权威的 Run 行读取，不会在 presentation 中重复保存。
@@ -182,43 +181,9 @@ SSE 在开始订阅和收到心跳时读取 PostgreSQL 中的 Run 状态，检�
 
 ## 澄清
 
-`ask_clarification` 写入 North 的单 Run `clarification_request` 信号。`RunExecutor` 会校验该信号，并以携带 `ClarificationRequest` 的类型化 `RuntimeExecutionResult` 完成；Dayboard 不会解释 `thread_data`，也不会扫描最终 ToolMessage。Dayboard 驱动器将该信号和当前 Run 内由澄清工具明确选定的可信搜索候选映射为应用层结果；未引用候选组的问题保持普通文字交互，绝不从展示卡片推断候选。调度 presentation 独立构造。应用层先保存助手消息和 Run 终态 `needs_clarification`，然后 SSE 发出问题。普通问题可携带文字建议 `suggestions`，仅在最近一条助手消息仍是会话末尾时展示按钮。用户点击后通过普通命令接口提交选项文字，自由输入或更换话题也走同一路径。只有选择具体日程或任务才需要在同一事务持久化 `PendingInteraction`，按下面的流程续接。
+North 的 `ask_clarification` 工具结束本轮。Dayboard 将问题、可选的文字建议和 Run 终态 `needs_clarification` 一起提交，再通过 `clarification_requested` 推送。文字建议随助手消息的 `presentation.payload.suggestions` 保存，刷新后仅最后一条助手消息可以显示按钮。
 
-类型化 Thread-state endpoint 返回安全的选项 presentation。选择请求携带会话状态版本和稳定的选项 key。Dayboard 会校验由产品隐藏并持有的候选项，然后应用层原子地消费预期的 Interaction 版本，并创建幂等的续接 Run、用户消息和 `run.created` 事件。相同 `Idempotency-Key` 的重试会在读取 Interaction 状态前解析已有 Run；不同或过期的选择会收到冲突响应。
-
-```mermaid
-sequenceDiagram
-    participant North
-    participant Driver as Dayboard 驱动器
-    participant Lifecycle as Dayboard 应用层
-    participant PG as PostgreSQL
-    participant API
-    participant Web
-    participant Queue as Redis 队列
-    participant Stream as Redis Run 流
-
-    North->>Driver: 类型化 ClarificationRequest
-    Driver->>Lifecycle: needs-interaction 结果
-    Lifecycle->>PG: assistant 消息 + PendingInteraction + old Run needs_clarification
-    PG-->>Lifecycle: 原子提交
-    Driver->>Stream: clarification_requested
-    Stream-->>API: 安全交互事件
-    API-->>Web: 投影后的 SSE
-
-    Web->>API: option_key + 预期状态版本
-    API->>Lifecycle: 加载当前 Interaction 状态
-    API->>API: 校验 Dayboard 持有的候选项
-    API->>Lifecycle: 提交续接并消费版本
-    Lifecycle->>PG: Run 幂等键检查 + CAS 消费 + 新 Run/消息/事件
-    PG-->>Lifecycle: 原子提交
-    Lifecycle-->>API: 新 run_id
-    API->>Queue: enqueue(new run_id)：将 new run_id 入队
-    API-->>Web: 已接受的续接 Run
-```
-
-旧 Run 仍然是终态。澄清不会重新打开或恢复旧 Run；答案会在待处理 Interaction 被精确消费一次后，于同一 Thread 上创建新的 Run。
-
-Web 在续接提交被接受后立即移除旧选项，并添加用户选择消息。只有 `CLARIFICATION_CONFLICT` 才显示选项失效并重新读取当前 Interaction；网络或服务临时故障保留原选项，同一选择继续使用相同的幂等键重试。提交成功后若执行流或结果读取失败，提示操作已经提交、可刷新恢复，不再把它解释成选项失效或重新展示已消费的选项。
+点击按钮、自由回答和改变话题都通过 `POST /api/threads/{thread_id}/command-runs` 发送文字。新 Run 在相同 Thread 上使用 Checkpoint 和新的 HumanMessage。选择日程或任务后，提示词要求重新搜索，只有唯一匹配时才能使用当前版本变更对象。文字建议不携带可信的对象标识或写入授权。
 
 ## 取消与失败
 

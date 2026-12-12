@@ -12,7 +12,6 @@ from app.domain.commands import CommandSubmission
 from app.domain.conversations import ConversationRole
 from app.domain.identity import UserContext
 from app.schemas.commands import CommandRequest
-from app.services.clarification_service import ClarificationService
 from app.services.conversation_service import ConversationService
 from app.services.run_service import AgentRunService
 
@@ -32,7 +31,6 @@ class CommandService:
     unit_of_work: RunUnitOfWork
     conversations: ConversationService
     runs: AgentRunService
-    clarifications: ClarificationService
     on_enqueue_failure: Callable[[UserContext, UUID, Exception], Awaitable[None]]
 
     async def create_or_get_command_run(
@@ -65,47 +63,15 @@ class CommandService:
         )
         return await self._dispatch(context, creation, enqueue)
 
-    async def create_or_get_clarification_run(
-        self,
-        context: UserContext,
-        *,
-        thread_id: UUID,
-        state_version: int,
-        option_key: str,
-        idempotency_key: str | None = None,
-        enqueue: Callable[[UUID], Awaitable[None]] | None = None,
-    ) -> CommandSubmission:
-        request_identity = f"{thread_id}:clarification:{state_version}:{option_key}"
-        creation = await self.submit(
-            context,
-            option_key=option_key,
-            thread_id=thread_id,
-            idempotency_key=idempotency_key,
-            request_identity=request_identity if idempotency_key is not None else None,
-            consume_interaction_version=state_version,
-        )
-        logger.info(
-            "dayboard.clarification.run_queued",
-            run_id=str(creation.run_id),
-            thread_id=str(creation.thread_id),
-            source_state_version=state_version,
-            user_id=str(context.user_id),
-            created=creation.created,
-        )
-        return await self._dispatch(context, creation, enqueue)
-
     async def submit(
         self,
         context: UserContext,
         *,
-        input_message: str | None = None,
-        option_key: str | None = None,
+        input_message: str,
         thread_id: UUID | None = None,
         thread_title: str | None = None,
-        conversation_message: str | None = None,
         idempotency_key: str | None = None,
         request_identity: str | None = None,
-        consume_interaction_version: int | None = None,
     ) -> CommandSubmission:
         try:
             request_hash = None
@@ -125,20 +91,6 @@ class CommandService:
                         thread_id=existing.thread_id,
                     )
 
-            if option_key is not None:
-                if thread_id is None or consume_interaction_version is None:
-                    raise ValueError("A clarification requires a thread and state version")
-                choice = await self.clarifications.resolve_choice(
-                    context,
-                    thread_id=thread_id,
-                    state_version=consume_interaction_version,
-                    option_key=option_key,
-                )
-                input_message = choice.agent_message
-                conversation_message = choice.display_message
-            if input_message is None:
-                raise ValueError("Missing command input")
-
             if thread_id is None:
                 thread = await self.conversations.create_thread(
                     context,
@@ -148,19 +100,9 @@ class CommandService:
             else:
                 await self.conversations.require_active_thread(context, thread_id)
 
-            if consume_interaction_version is not None:
-                await self.conversations.consume_interaction(
-                    context,
-                    thread_id=thread_id,
-                    expected_version=consume_interaction_version,
-                )
-
-            display_message = (
-                input_message if conversation_message is None else conversation_message
-            )
             run = await self.runs.create_run(
                 context,
-                first_human_message=display_message,
+                first_human_message=input_message,
                 thread_id=thread_id,
                 idempotency_key=idempotency_key,
                 request_hash=request_hash,
@@ -170,15 +112,8 @@ class CommandService:
                 thread_id=thread_id,
                 run_id=run.id,
                 role=ConversationRole.user,
-                content=display_message,
+                content=input_message,
             )
-            if display_message != input_message:
-                await self.unit_of_work.events.append_execution_input_once(
-                    context,
-                    thread_id=thread_id,
-                    run_id=run.id,
-                    content=input_message,
-                )
             await self.unit_of_work.commit()
             return CommandSubmission(
                 run_id=run.id,

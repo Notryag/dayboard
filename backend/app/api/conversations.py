@@ -12,11 +12,7 @@ from app.dependencies.conversation_and_runs import ConversationDep
 from app.dependencies.session import commit_on_success
 from app.domain.conversations import ConversationThread
 from app.domain.identity import UserContext
-from app.domain.interactions import (
-    ClarificationConversationState,
-)
 from app.schemas.conversations import DayboardConversationMessagePage, ThreadCreateRequest
-from app.services.clarification_service import public_conversation_state
 
 router = APIRouter()
 
@@ -63,16 +59,3 @@ async def get_thread_messages(
         limit=limit,
     )
     return project_conversation_message_page(page)
-
-
-@router.get(
-    "/api/threads/{thread_id}/state",
-    response_model=ClarificationConversationState | None,
-)
-async def get_thread_state(
-    thread_id: UUID,
-    conversations: ConversationDep,
-    user_context: UserContext = Depends(get_user_context),
-) -> ClarificationConversationState | None:
-    state = await conversations.get_state(user_context, thread_id)
-    return public_conversation_state(state)

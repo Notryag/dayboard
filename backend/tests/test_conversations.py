@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
-from uuid import uuid4
 
 import pytest
 from fake_runtime import fake_executor_factory
@@ -23,12 +21,9 @@ from app.db.session import SessionLocal
 from app.dependencies.commands import build_command_service
 from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
 from app.dependencies.runs import build_run_execution_scope
-from app.domain.errors import InteractionConflictError
 from app.domain.identity import UserContext
-from app.domain.interactions import ClarificationPayload
 from app.domain.runs import AgentRunStatus
 from app.schemas.commands import CommandRequest
-from app.services.clarification_service import ClarificationService
 
 
 class RecordingRunStream:
@@ -337,13 +332,11 @@ async def test_clarification_outcome_is_persisted_before_terminal_stream(
     runs = build_run_service(db_session)
     conversations = build_conversation_service(db_session)
     run = await runs.get_run(user_context, created.run_id)
-    state = await conversations.get_state(user_context, created.thread_id)
     messages = await conversations.list_messages(user_context, created.thread_id)
     events = await runs.list_events(user_context, created.run_id)
 
     assert run is not None
     assert run.status == AgentRunStatus.needs_clarification
-    assert state is None
     assert messages[-1].content == "上午还是下午？"
     assert messages[-1].presentation.payload["suggestions"] == ["上午", "下午"]
     assert events[-1].event_type == "message.ai"
@@ -353,105 +346,3 @@ async def test_clarification_outcome_is_persisted_before_terminal_stream(
     _, snapshot = await scope.coordinator.read_stream_snapshot(user_context, created.run_id)
     assert snapshot["suggestions"] == ["上午", "下午"]
     assert [event_type for _, event_type, _ in run_stream.events] == ["clarification_requested"]
-
-
-async def test_pending_clarification_state_is_versioned_and_clearable(
-    db_session: AsyncSession,
-    user_context: UserContext,
-) -> None:
-    service = build_conversation_service(db_session)
-    thread = await service.create_thread(user_context)
-    run_id = uuid4()
-
-    pending = await ClarificationService(service).set_pending(
-        user_context,
-        thread_id=thread.id,
-        run_id=run_id,
-        question="你指的是 8 点还是 10 点的会议？",
-        payload=ClarificationPayload(response_kind="free_text"),
-    )
-    await db_session.commit()
-    loaded = await service.get_state(user_context, thread.id)
-    cleared = await service.clear_interaction(user_context, thread.id)
-    await db_session.commit()
-
-    assert loaded == pending
-    assert pending.interaction is not None
-    assert pending.interaction.source_run_id == run_id
-    assert pending.interaction.payload == {"response_kind": "free_text", "candidates": []}
-    assert pending.expires_at is not None
-    assert pending.expires_at > datetime.now(UTC)
-    assert cleared is not None
-    assert cleared.interaction is None
-    assert cleared.version == pending.version + 1
-
-
-async def test_conversation_state_is_owner_scoped(
-    db_session: AsyncSession,
-    user_context: UserContext,
-) -> None:
-    service = build_conversation_service(db_session)
-    thread = await service.create_thread(user_context)
-    await ClarificationService(service).set_pending(
-        user_context,
-        thread_id=thread.id,
-        run_id=uuid4(),
-        question="哪一个？",
-        payload=ClarificationPayload(response_kind="free_text"),
-    )
-    await db_session.commit()
-    other_context = UserContext(
-        user_id=uuid4(),
-        timezone=user_context.timezone,
-        locale=user_context.locale,
-    )
-
-    try:
-        await service.get_state(other_context, thread.id)
-    except LookupError:
-        pass
-    else:
-        raise AssertionError("Another owner must not read conversation state")
-
-
-async def test_pending_interaction_can_only_be_consumed_once_concurrently(
-    db_session: AsyncSession,
-    user_context: UserContext,
-) -> None:
-    service = build_conversation_service(db_session)
-    thread = await service.create_thread(user_context)
-    pending = await ClarificationService(service).set_pending(
-        user_context,
-        thread_id=thread.id,
-        run_id=uuid4(),
-        question="选择哪一个？",
-        payload=ClarificationPayload(response_kind="free_text"),
-    )
-    await db_session.commit()
-
-    async def consume() -> bool:
-        async with SessionLocal() as session:
-            contender = build_conversation_service(session)
-            try:
-                await contender.consume_interaction(
-                    user_context,
-                    thread_id=thread.id,
-                    expected_version=pending.version,
-                )
-                await session.commit()
-                return True
-            except InteractionConflictError:
-                await session.rollback()
-                return False
-
-    results = await asyncio.gather(consume(), consume())
-
-    assert sorted(results) == [False, True]
-    async with SessionLocal() as verification_session:
-        consumed = await build_conversation_service(verification_session).get_state(
-            user_context,
-            thread.id,
-        )
-    assert consumed is not None
-    assert consumed.interaction is None
-    assert consumed.version == pending.version + 1

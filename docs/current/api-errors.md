@@ -34,7 +34,6 @@ Dayboard API 错误对 HTTP 错误和请求校验失败使用同一种封装：
 | `RUN_NOT_FOUND` | 404 | 当前用户范围内不存在该 Run。 |
 | `COMMAND_ALREADY_IN_PROGRESS` | 409 | 该会话已有活动 Run。 |
 | `IDEMPOTENCY_CONFLICT` | 409 | 同一个幂等键被用于不同输入。 |
-| `CLARIFICATION_CONFLICT` | 409 | 澄清状态已过期或不再有效。 |
 | `CALENDAR_ENTRY_NOT_FOUND` | 404 | 当前所有者不存在该日历条目。 |
 | `TASK_ITEM_NOT_FOUND` | 404 | 当前所有者不存在该任务。 |
 | `SCHEDULE_ITEM_CONFLICT` | 409 | 客户端加载后该调度项已发生变化。 |

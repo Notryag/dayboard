@@ -14,36 +14,22 @@ from app.dependencies.conversation_and_runs import build_conversation_service, b
 from app.dependencies.resources import get_command_dispatcher
 from app.domain.conversations import ConversationRole
 from app.domain.identity import UserContext
-from app.domain.interactions import (
-    CalendarEntryChoiceCandidate,
-    CalendarEntryChoiceOption,
-    CalendarEntryChoicePresentation,
-    ClarificationPayload,
-    SuggestedChoiceCandidate,
-    SuggestedChoiceOption,
-    SuggestedChoicePresentation,
-    TaskItemChoiceCandidate,
-    TaskItemChoiceOption,
-    TaskItemChoicePresentation,
-)
 from app.domain.runs import AgentRunStatus
 from app.models.conversations import ConversationThreadRow
 from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
-from app.services.clarification_service import ClarificationService
 
 
 @pytest.mark.parametrize("key", ["", "x" * 201])
-@pytest.mark.parametrize("endpoint", ["command-runs", "thread-command", "clarification"])
+@pytest.mark.parametrize("endpoint", ["command-runs", "thread-command"])
 async def test_command_endpoints_reject_invalid_idempotency_keys(
-    api_app: FastAPI, key: str, endpoint: str,
+    api_app: FastAPI,
+    key: str,
+    endpoint: str,
 ) -> None:
     path = "/api/command-runs"
     body = {"message": "明天开会"}
     if endpoint == "thread-command":
         path = f"/api/threads/{uuid4()}/command-runs"
-    elif endpoint == "clarification":
-        path = f"/api/threads/{uuid4()}/clarification-responses"
-        body = {"state_version": 1, "option_key": "candidate_1"}
     async with AsyncClient(transport=ASGITransport(app=api_app), base_url="http://test") as client:
         response = await client.post(path, headers={"Idempotency-Key": key}, json=body)
     assert response.status_code == 422
@@ -342,164 +328,6 @@ async def test_thread_routes_are_user_scoped(
     assert command.status_code == 404
 
 
-@pytest.mark.parametrize("kind", ["calendar", "task"])
-async def test_structured_clarification_choice_creates_trusted_follow_up_run(
-    api_app: FastAPI,
-    db_session: AsyncSession,
-    user_context: UserContext,
-    kind: str,
-) -> None:
-    conversations = build_conversation_service(db_session)
-    thread = await conversations.create_thread(user_context, title="工作安排")
-    source_run_id = uuid4()
-    entry_id = uuid4()
-    pending = await ClarificationService(conversations).set_pending(
-        user_context,
-        thread_id=thread.id,
-        run_id=source_run_id,
-        question="你想修改哪一个日程？",
-        payload=ClarificationPayload(
-            response_kind="calendar_choice",
-            candidates=[
-                CalendarEntryChoiceCandidate(
-                    key="candidate_1",
-                    id=entry_id,
-                    row_version=3,
-                    title="产品会议",
-                    timing_kind="timed",
-                    start_time="2026-07-12T15:00:00+08:00",
-                    end_time="2026-07-12T16:00:00+08:00",
-                    timezone="Asia/Shanghai",
-                    status="scheduled",
-                )
-            ],
-            presentation=CalendarEntryChoicePresentation(
-                options=[
-                    CalendarEntryChoiceOption(
-                        key="candidate_1",
-                        title="产品会议",
-                        timing_kind="timed",
-                        start_time="2026-07-12T15:00:00+08:00",
-                        end_time="2026-07-12T16:00:00+08:00",
-                        timezone="Asia/Shanghai",
-                    )
-                ]
-            ),
-        ) if kind == "calendar" else ClarificationPayload(
-            response_kind="task_choice",
-            candidates=[TaskItemChoiceCandidate(
-                key="candidate_1", id=entry_id, row_version=3, title="产品会议", status="open",
-            )],
-            presentation=TaskItemChoicePresentation(options=[TaskItemChoiceOption(
-                key="candidate_1", title="产品会议", status="open",
-            )]),
-        ),
-    )
-    await db_session.commit()
-
-    async with AsyncClient(
-        transport=ASGITransport(app=api_app),
-        base_url="http://test",
-    ) as client:
-        public_state = await client.get(f"/api/threads/{thread.id}/state")
-        headers = {"Idempotency-Key": "choose-calendar-entry-1"}
-        response = await client.post(
-            f"/api/threads/{thread.id}/clarification-responses",
-            headers=headers,
-            json={"state_version": pending.version, "option_key": "candidate_1"},
-        )
-        repeated = await client.post(
-            f"/api/threads/{thread.id}/clarification-responses",
-            headers=headers,
-            json={"state_version": pending.version, "option_key": "candidate_1"},
-        )
-        conflicting_retry = await client.post(
-            f"/api/threads/{thread.id}/clarification-responses",
-            headers={"Idempotency-Key": "choose-calendar-entry-2"},
-            json={"state_version": pending.version, "option_key": "candidate_1"},
-        )
-        messages = await client.get(f"/api/threads/{thread.id}/messages")
-        state = await client.get(f"/api/threads/{thread.id}/state")
-
-    dispatcher = api_app.state.test_command_dispatcher
-    queued_run = await build_run_service(db_session).get_run(
-        user_context,
-        UUID(response.json()["run_id"]),
-    )
-    public_body = public_state.json()
-    assert "candidates" not in public_body["interaction"]["payload"]
-    assert str(entry_id) not in public_state.text
-    assert "row_version" not in public_state.text
-    assert public_body["interaction"]["payload"]["presentation"]["options"][0]["key"] == (
-        "candidate_1"
-    )
-    assert response.status_code == 202
-    assert repeated.json() == response.json()
-    assert conflicting_retry.status_code == 409
-    assert response.json()["thread_id"] == str(thread.id)
-    assert queued_run is not None
-    execution_input = await AgentRunEventRepository(db_session).get_execution_input_for_run(
-        user_context,
-        queued_run.id,
-    )
-    assert execution_input is not None
-    assert execution_input.content is not None
-    assert str(entry_id) in execution_input.content
-    if kind == "calendar":
-        assert '"local_start": "2026-07-12T15:00"' in execution_input.content
-    else:
-        assert "server-validated task candidate" in execution_input.content
-        assert '"status": "open"' in execution_input.content
-    assert '"row_version": 3' in execution_input.content
-    assert '"start_time"' not in execution_input.content
-    assert "Asia/Shanghai" not in execution_input.content
-    assert messages.json()["items"][-1]["content"].startswith("选择“产品会议")
-    assert str(entry_id) not in messages.json()["items"][-1]["content"]
-    assert len(dispatcher.started) == 1
-    assert state.json() is None
-
-
-async def test_structured_clarification_rejects_stale_state_version(
-    api_app: FastAPI,
-    db_session: AsyncSession,
-    user_context: UserContext,
-) -> None:
-    conversations = build_conversation_service(db_session)
-    thread = await conversations.create_thread(user_context)
-    pending = await ClarificationService(conversations).set_pending(
-        user_context,
-        thread_id=thread.id,
-        run_id=uuid4(),
-        question="选择一个日程",
-        payload=ClarificationPayload(
-            response_kind="single_choice",
-            candidates=[
-                SuggestedChoiceCandidate(
-                    key="candidate_1",
-                    value="上午 9 点",
-                    label="上午 9 点",
-                )
-            ],
-            presentation=SuggestedChoicePresentation(
-                options=[SuggestedChoiceOption(key="candidate_1", label="上午 9 点")]
-            ),
-        ),
-    )
-    await db_session.commit()
-
-    async with AsyncClient(
-        transport=ASGITransport(app=api_app),
-        base_url="http://test",
-    ) as client:
-        response = await client.post(
-            f"/api/threads/{thread.id}/clarification-responses",
-            json={"state_version": pending.version + 1, "option_key": "candidate_1"},
-        )
-
-    assert response.status_code == 409
-    assert "changed" in response.json()["error"]["message"]
-
-
 async def test_health_checks_database_redis_and_worker(api_app: FastAPI) -> None:
     async with AsyncClient(
         transport=ASGITransport(app=api_app),
@@ -743,11 +571,11 @@ async def test_stream_run_events_forwards_live_structured_messages(
                 "tool_call_id": "call-1",
                 "content": {
                     "type": "task_item_created",
-                        "task_item": {
-                            "id": "11111111-1111-4111-8111-111111111111",
-                            "row_version": 1,
-                            "title": "提交周报",
-                            "status": "open",
+                    "task_item": {
+                        "id": "11111111-1111-4111-8111-111111111111",
+                        "row_version": 1,
+                        "title": "提交周报",
+                        "status": "open",
                     },
                 },
                 "artifact": {
@@ -755,10 +583,10 @@ async def test_stream_run_events_forwards_live_structured_messages(
                     "operation": "task_item_created",
                     "item": {
                         "kind": "task",
-                            "value": {
-                                "id": "11111111-1111-4111-8111-111111111111",
-                                "row_version": 1,
-                                "title": "提交周报",
+                        "value": {
+                            "id": "11111111-1111-4111-8111-111111111111",
+                            "row_version": 1,
+                            "title": "提交周报",
                             "due_at": None,
                             "timezone": "Asia/Shanghai",
                             "reminder": None,
@@ -773,9 +601,7 @@ async def test_stream_run_events_forwards_live_structured_messages(
             {},
         ],
     )
-    await stream_bridge.publish(
-        str(run.id), "run_completed", {"content": "任务已创建。"}
-    )
+    await stream_bridge.publish(str(run.id), "run_completed", {"content": "任务已创建。"})
 
     async with AsyncClient(
         transport=ASGITransport(app=api_app),
@@ -817,9 +643,7 @@ async def test_stream_run_events_drops_unprojected_canonical_and_raw_errors(
         "error",
         {"message": "provider secret", "error_type": "InternalError"},
     )
-    await stream_bridge.publish(
-        str(run.id), "run_failed", {"content": "请求没有成功。"}
-    )
+    await stream_bridge.publish(str(run.id), "run_failed", {"content": "请求没有成功。"})
 
     async with AsyncClient(
         transport=ASGITransport(app=api_app),
@@ -844,9 +668,7 @@ async def test_stream_run_events_resumes_from_last_event_id_header(
     await db_session.commit()
     stream_bridge = api_app.state.test_stream_bridge
     await stream_bridge.publish(str(run.id), "run_started", {"content": "开始"})
-    await stream_bridge.publish(
-        str(run.id), "run_completed", {"content": "完成"}
-    )
+    await stream_bridge.publish(str(run.id), "run_completed", {"content": "完成"})
 
     async with AsyncClient(
         transport=ASGITransport(app=api_app),

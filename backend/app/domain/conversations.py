@@ -8,7 +8,6 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.domain.pending_interaction import PendingInteraction
 from app.domain.presentations import PresentationEnvelope
 
 
@@ -46,11 +45,3 @@ class ConversationMessage(BaseModel):
 class ConversationMessagePage(BaseModel):
     items: list[ConversationMessage]
     next_cursor: UUID | None
-
-
-class ConversationState(BaseModel):
-    thread_id: UUID
-    interaction: PendingInteraction | None
-    version: int
-    expires_at: datetime | None
-    updated_at: datetime

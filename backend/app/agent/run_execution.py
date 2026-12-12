@@ -21,7 +21,6 @@ from north import (
 from north.runtime import RunManager, StreamBridge
 
 from app.agent.budget import ModelBudgetCallback
-from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.observability import project_runtime_event, public_runtime_activity
 from app.agent.presentation import project_runtime_stream_event
 from app.agent.run_result_projection import project_run_result
@@ -76,7 +75,6 @@ class DayboardRunExecutionDriver:
         stream_bridge: StreamBridge,
         executor_factory: RunExecutorFactory = RunExecutor,
         session_lock: asyncio.Lock | None = None,
-        clarification_candidates: RunClarificationCandidates | None = None,
     ) -> None:
         self.coordinator = coordinator
         self.budget_guard = budget_guard
@@ -88,7 +86,6 @@ class DayboardRunExecutionDriver:
         self.executor_factory = executor_factory
         self.session_lock = session_lock or asyncio.Lock()
         self.presentation_parts: list[dict[str, Any]] = []
-        self.clarification_candidates = clarification_candidates
 
     async def execute(
         self,
@@ -99,8 +96,6 @@ class DayboardRunExecutionDriver:
         on_completed: RunCompletionCallback,
         on_failed: RunFailureCallback,
     ) -> None:
-        if self.clarification_candidates is not None:
-            self.clarification_candidates.reset()
         usage_accumulator = RuntimeUsageAccumulator()
         runtime_event_lock = asyncio.Lock()
         budget_estimate: ProviderBudgetEstimate | None = None
@@ -165,9 +160,7 @@ class DayboardRunExecutionDriver:
                 )
                 outcome = project_run_result(
                     result,
-                    run_id=run.id,
                     presentation_parts=self.presentation_parts,
-                    clarification_candidates=self.clarification_candidates,
                 )
                 await on_completed(outcome)
             terminal_callback_called = True

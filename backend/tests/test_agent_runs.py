@@ -13,11 +13,9 @@ from app.dependencies.conversation_and_runs import build_conversation_service, b
 from app.domain.errors import ActiveThreadRunError
 from app.domain.events import EventExtensionEnvelope
 from app.domain.identity import UserContext
-from app.domain.interactions import ClarificationPayload
 from app.domain.runs import AgentRunStatus
 from app.models.runs import AgentRunRow
 from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
-from app.services.clarification_service import ClarificationService
 from app.dependencies.commands import build_command_service
 
 
@@ -373,13 +371,6 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
         source,
         question="选择哪一个？",
     )
-    pending = await ClarificationService(conversations).set_pending(
-        user_context,
-        thread_id=thread.id,
-        run_id=source.id,
-        question="选择哪一个？",
-        payload=ClarificationPayload(response_kind="free_text"),
-    )
     active = await runs.create_run(
         user_context,
         first_human_message="正在执行",
@@ -394,7 +385,6 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
             thread_id=thread.id,
             idempotency_key="retry-after-active-run",
             request_identity="same-request",
-            consume_interaction_version=pending.version,
         )
 
     persisted_key = await db_session.scalar(
@@ -404,11 +394,6 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
         )
     )
     assert persisted_key is None
-    persisted_state = await conversations.get_state(user_context, thread.id)
-    assert persisted_state is not None
-    assert persisted_state.interaction == pending.interaction
-    assert persisted_state.version == pending.version
-
     assert await runs.mark_cancelled(user_context, active)
     await db_session.commit()
     retried = await commands.submit(
@@ -417,13 +402,8 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
         thread_id=thread.id,
         idempotency_key="retry-after-active-run",
         request_identity="same-request",
-        consume_interaction_version=pending.version,
     )
     assert retried.created
-    consumed_state = await conversations.get_state(user_context, thread.id)
-    assert consumed_state is not None
-    assert consumed_state.interaction is None
-    assert consumed_state.version == pending.version + 1
 
 
 async def test_run_lookup_is_owner_scoped_within_a_user(

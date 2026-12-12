@@ -69,7 +69,7 @@ class TestStreamBridge:
 async def db_session() -> AsyncIterator[AsyncSession]:
     from app.db.session import SessionLocal
     from app.models.calendar import CalendarEntryRow
-    from app.models.conversations import ConversationStateRow, ConversationThreadRow
+    from app.models.conversations import ConversationThreadRow
     from app.models.identity import UserRow
     from app.models.reminders import ReminderDeliveryRow
     from app.models.runs import (
@@ -83,7 +83,6 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     rows_to_clear = (
         UserRow,
         ReminderDeliveryRow,
-        ConversationStateRow,
         ProviderUsageRecordRow,
         AgentRunEventRow,
         AgentRunRow,

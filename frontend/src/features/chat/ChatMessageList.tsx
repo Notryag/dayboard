@@ -15,11 +15,6 @@ import { Copy, ScanText, Sparkles } from "lucide-react";
 import Markdown from "react-markdown";
 import { useI18n } from "@/i18n";
 import { ChoiceOptions } from "@/features/clarifications/ChoiceOptions";
-import { ClarificationInteraction } from "@/features/clarifications/ClarificationInteraction";
-import {
-  clarificationPresentation,
-  type ConversationState,
-} from "@/features/clarifications/types";
 import { ScheduleItem } from "@/features/schedule/ScheduleItem";
 import type { ScheduleChange, ScheduleResultPart } from "@/features/schedule/types";
 import styles from "./ChatMessageList.module.css";
@@ -35,14 +30,12 @@ export type ChatMessage = {
 };
 
 type ChatMessageListProps = {
-  conversationState: ConversationState | null;
   isSubmitting: boolean;
   hasOlderMessages: boolean;
   isLoadingOlderMessages: boolean;
   messages: ChatMessage[];
   onLoadOlderMessages: () => void;
   onChanged: (change?: ScheduleChange) => void;
-  onClarificationChoice: (optionKey: string) => void;
   onSuggestion: (text: string) => void;
   scrollRef: RefObject<HTMLElement | null>;
   timezone: string;
@@ -64,13 +57,11 @@ function messageTextId(messageId: string) {
 }
 
 export function ChatMessageList({
-  conversationState,
   hasOlderMessages,
   isLoadingOlderMessages,
   isSubmitting,
   messages,
   onChanged,
-  onClarificationChoice,
   onSuggestion,
   onLoadOlderMessages,
   scrollRef,
@@ -81,7 +72,6 @@ export function ChatMessageList({
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const pressTimerRef = useRef<number | null>(null);
   const previousLayoutRef = useRef<{ firstMessageId: string | undefined; height: number } | null>(null);
-  const activeClarification = clarificationPresentation(conversationState);
 
   useLayoutEffect(() => {
     const container = scrollRef.current;
@@ -257,16 +247,6 @@ export function ChatMessageList({
                   disabled={isSubmitting}
                   options={suggestions.map((label, index) => ({ key: String(index), label }))}
                   onSelect={(index) => onSuggestion(suggestions[Number(index)])}
-                />
-              ) : null}
-              {conversationState &&
-              !isUser &&
-              message.runId === conversationState.interaction.source_run_id &&
-              activeClarification ? (
-                <ClarificationInteraction
-                  disabled={isSubmitting}
-                  interaction={activeClarification}
-                  onSelect={onClarificationChoice}
                 />
               ) : null}
               {message.time ? <time>{message.time}</time> : null}

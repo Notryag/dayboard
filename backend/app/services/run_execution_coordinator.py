@@ -16,7 +16,6 @@ from app.contracts.conversation_presentations import (
 from app.contracts.execution_ports import RunExecutionDriver
 from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.domain.errors import RunNotFoundError
-from app.domain.events import build_interaction_state_event_extension
 from app.domain.execution import (
     RunExecutionFailure,
     RunExecutionOutcome,
@@ -38,7 +37,6 @@ class RunExecutionCoordinator:
         self.conversations = ConversationService(
             threads=unit_of_work.threads,
             events=unit_of_work.events,
-            states=unit_of_work.states,
         )
 
     async def save_stream_results(
@@ -254,27 +252,11 @@ class RunExecutionCoordinator:
             if run is None or run.status != AgentRunStatus.running:
                 raise asyncio.CancelledError()
 
-            extension = None
-            if outcome.interaction is not None:
-                assert outcome.interaction_expires_at is not None
-                if outcome.interaction.source_run_id != run.id:
-                    raise ValueError("Interaction source_run_id must match the completing Run")
-                state = await self.conversations.set_interaction(
-                    context,
-                    thread_id=run.thread_id,
-                    interaction=outcome.interaction,
-                    expires_at=outcome.interaction_expires_at,
-                )
-                extension = build_interaction_state_event_extension(state.version)
-            else:
-                await self.conversations.clear_interaction(context, run.thread_id)
-
             if outcome.kind == RunExecutionOutcomeKind.needs_interaction:
                 transitioned = await self.runs.mark_needs_clarification(
                     context,
                     run,
                     question=outcome.result_message,
-                    extension=extension,
                 )
             else:
                 transitioned = await self.runs.mark_completed(

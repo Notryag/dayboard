@@ -9,13 +9,10 @@ from zoneinfo import ZoneInfo
 import pytest
 from langchain_core.messages import ToolMessage
 from langchain_core.messages.utils import count_tokens_approximately
-from north import ClarificationRequest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import build_scheduling_tools
-from app.agent.clarification_candidates import RunClarificationCandidates
-from app.agent.run_result_projection import extract_clarification_payload
 from app.agent.tools import AgentCreateCalendarEntryInput
 from app.dependencies.scheduling import (
     build_calendar_service,
@@ -30,69 +27,56 @@ from app.schemas.tasks import SearchTaskItemsInput
 
 
 @pytest.mark.parametrize("kind", ["calendar", "task"])
-async def test_search_binds_separate_clarification_candidate_sets(
-    db_session: AsyncSession, user_context: UserContext, kind: str,
-) -> None:
-    timestamp = datetime(2026, 11, 13, 9, tzinfo=ZoneInfo("Asia/Shanghai"))
-    for title in ["产品会议", "项目会议", "入职体检", "年度体检"]:
-        fields = dict(user_id=user_context.user_id, title=title, timezone=user_context.timezone)
-        db_session.add(
-            CalendarEntryRow(**fields, start_time=timestamp, end_time=timestamp + timedelta(hours=1))
-            if kind == "calendar" else TaskItemRow(**fields)
-        )
-    await db_session.commit()
-    binding = RunClarificationCandidates()
-    service = build_scheduling_tool_service(db_session, user_context, uuid4())
-    tools = build_scheduling_tools(service, clarification_candidates=binding)
-    search_name = "search_calendar_entries" if kind == "calendar" else "search_task_items"
-    search = next(tool for tool in tools if tool.name == search_name)
-    receipts = []
-    for index, title in enumerate(["会议", "体检"]):
-        args = {"title_query": title}
-        if kind == "calendar":
-            args.update(local_start="2026-11-13T00:00", local_end="2026-11-14T00:00")
-        result = await search.ainvoke({
-            "type": "tool_call", "id": f"search-{index}", "name": search.name,
-            "args": args,
-        })
-        receipts.append(json.loads(result.content))
-    assert receipts[0]["candidate_set_key"] != receipts[1]["candidate_set_key"]
-    binding.ask(question="哪项体检？", candidate_set_key=receipts[1]["candidate_set_key"])
-    payload = extract_clarification_payload(ClarificationRequest(question="哪项体检？"), binding)
-    assert {candidate.title for candidate in payload.candidates} == {"入职体检", "年度体检"}
-    assert all(candidate.kind == kind for candidate in payload.candidates)
-
-
-@pytest.mark.parametrize("kind", ["calendar", "task"])
 @pytest.mark.parametrize("count", [0, 50, 51])
 async def test_agent_search_reports_truncation_and_stable_order(
-    db_session: AsyncSession, user_context: UserContext, kind: str, count: int,
+    db_session: AsyncSession,
+    user_context: UserContext,
+    kind: str,
+    count: int,
 ) -> None:
     timestamp = datetime(2026, 9, 10, 10, tzinfo=ZoneInfo("Asia/Shanghai"))
     # Equal sort fields force the ID tie-breaker; insert in reverse ID order.
     for index in reversed(range(count)):
-        fields = dict(id=UUID(int=index + 1), user_id=user_context.user_id,
-                      title="范围测试", timezone=user_context.timezone, created_at=timestamp)
-        row = (CalendarEntryRow(**fields, start_time=timestamp,
-                                end_time=timestamp + timedelta(hours=1))
-               if kind == "calendar" else TaskItemRow(**fields))
+        fields = dict(
+            id=UUID(int=index + 1),
+            user_id=user_context.user_id,
+            title="范围测试",
+            timezone=user_context.timezone,
+            created_at=timestamp,
+        )
+        row = (
+            CalendarEntryRow(
+                **fields, start_time=timestamp, end_time=timestamp + timedelta(hours=1)
+            )
+            if kind == "calendar"
+            else TaskItemRow(**fields)
+        )
         db_session.add(row)
     other_fields = dict(user_id=uuid4(), title="范围测试", timezone=user_context.timezone)
-    db_session.add(CalendarEntryRow(**other_fields, start_time=timestamp,
-                                   end_time=timestamp + timedelta(hours=1))
-                   if kind == "calendar" else TaskItemRow(**other_fields))
+    db_session.add(
+        CalendarEntryRow(
+            **other_fields, start_time=timestamp, end_time=timestamp + timedelta(hours=1)
+        )
+        if kind == "calendar"
+        else TaskItemRow(**other_fields)
+    )
     await db_session.commit()
     service = build_scheduling_tool_service(db_session, user_context, uuid4())
     tools = build_scheduling_tools(service)
     name = "search_calendar_entries" if kind == "calendar" else "search_task_items"
     tool = next(item for item in tools if item.name == name)
-    query = ({"local_start": "2026-09-10T00:00", "local_end": "2026-09-11T00:00"}
-             if kind == "calendar" else {"status": "open"})
+    query = (
+        {"local_start": "2026-09-10T00:00", "local_end": "2026-09-11T00:00"}
+        if kind == "calendar"
+        else {"status": "open"}
+    )
     result = await tool.ainvoke({"type": "tool_call", "id": "search", "name": name, "args": query})
     receipt = json.loads(result.content)
     assert receipt["has_more"] is (count > 50)
     assert len(receipt["items"]) == min(count, 50)
-    assert [item["id"] for item in receipt["items"]] == [str(UUID(int=i + 1)) for i in range(min(count, 50))]
+    assert [item["id"] for item in receipt["items"]] == [
+        str(UUID(int=i + 1)) for i in range(min(count, 50))
+    ]
     assert all(receipt["query"][key] == value for key, value in query.items())
     assert len(result.artifact["items"]) == min(count, 50)
     assert all(item["row_version"] == 1 for item in receipt["items"])
@@ -292,9 +276,7 @@ async def test_agent_tool_message_splits_compact_content_from_full_artifact(
     assert isinstance(result.content, str)
     for omitted in ("timezone", "participants", "created_at", "created_by_run_id"):
         assert omitted not in result.content
-    assert json.loads(result.content)["calendar_entry"]["local_start"] == (
-        "2026-07-10T10:00"
-    )
+    assert json.loads(result.content)["calendar_entry"]["local_start"] == ("2026-07-10T10:00")
     assert '"start_time":' not in result.content
     start_time = datetime.fromisoformat(presentation["start_time"])
     assert start_time.utcoffset() == timedelta(0)
@@ -341,9 +323,7 @@ async def test_agent_creates_and_searches_anytime_calendar_entry(
     create_entry = next(tool for tool in tools if tool.name == "create_calendar_entry")
     search_entries = next(tool for tool in tools if tool.name == "search_calendar_entries")
 
-    created = await create_entry.ainvoke(
-        {"title": "提交报告", "local_date": "2026-07-21"}
-    )
+    created = await create_entry.ainvoke({"title": "提交报告", "local_date": "2026-07-21"})
     entry = created["calendar_entry"]
 
     assert entry["timing_kind"] == "anytime"
@@ -472,8 +452,8 @@ async def test_agent_reschedule_duration_uses_local_receipt_without_utc(
     user_context: UserContext,
 ) -> None:
     tomorrow = (
-        datetime.now(ZoneInfo(user_context.timezone)) + timedelta(days=1)
-    ).date().isoformat()
+        (datetime.now(ZoneInfo(user_context.timezone)) + timedelta(days=1)).date().isoformat()
+    )
     local_start = f"{tomorrow}T16:00"
     local_end = f"{tomorrow}T17:00"
 
@@ -518,9 +498,7 @@ async def test_agent_task_updates_status_without_time_fields(
     update_task = next(tool for tool in tools if tool.name == "update_task_item")
 
     created = await create_task.ainvoke({"title": "交作业"})
-    matches = await search_tasks.ainvoke(
-        {"title_query": "交作业", "status": "open"}
-    )
+    matches = await search_tasks.ainvoke({"title_query": "交作业", "status": "open"})
     updated = await update_task.ainvoke(
         {
             "task_item_id": created["task_item"]["id"],

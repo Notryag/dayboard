@@ -16,7 +16,6 @@ import httpx
 
 from app.agent.evals.clarifications import (
     ClarificationFlowExpectation,
-    clarification_is_consumed,
     inspect_clarification,
 )
 from app.agent.evals.oracles import (
@@ -455,26 +454,6 @@ async def _submit(
     return run, events, int((time.monotonic() - started) * 1000)
 
 
-async def _submit_clarification(
-    client: httpx.AsyncClient,
-    *,
-    thread_id: str,
-    state_version: int,
-    option_key: str,
-    operation_key: str,
-    timeout: float,
-) -> tuple[dict[str, Any], list[dict[str, Any]], int]:
-    started = time.monotonic()
-    response = await client.post(
-        f"/api/threads/{thread_id}/clarification-responses",
-        json={"state_version": state_version, "option_key": option_key},
-        headers={"Idempotency-Key": operation_key},
-    )
-    response.raise_for_status()
-    run, events = await _wait_for_terminal(client, response.json()["run_id"], timeout)
-    return run, events, int((time.monotonic() - started) * 1000)
-
-
 async def _evaluate_step(
     client: httpx.AsyncClient,
     *,
@@ -569,26 +548,12 @@ async def _run_clarification_flow(
         expectation=flow,
         variables=variables,
     )
-    state_version = inspection.get("state_version")
-    option_key = inspection.get("selected_option_key")
-    if not inspection["passed"] or not isinstance(option_key, str):
+    if not inspection["passed"]:
         return {"passed": False, "inspection": inspection, "resume": None}
     operation_key = _operation_key(execution_id, case_id, "clarification", turn_index)
-    if flow.presentation_type == "suggested_choice":
-        run, events, elapsed_ms = await _submit(
-            client, thread_id, option_key, operation_key, timeout
-        )
-    elif isinstance(state_version, int):
-        run, events, elapsed_ms = await _submit_clarification(
-            client,
-            thread_id=thread_id,
-            state_version=state_version,
-            option_key=option_key,
-            operation_key=operation_key,
-            timeout=timeout,
-        )
-    else:
-        return {"passed": False, "inspection": inspection, "resume": None}
+    run, events, elapsed_ms = await _submit(
+        client, thread_id, inspection["selected_text"], operation_key, timeout
+    )
     resume = await _evaluate_step(
         client,
         expected=_clarification_resume_turn(flow),
@@ -597,11 +562,9 @@ async def _run_clarification_flow(
         elapsed_ms=elapsed_ms,
         variables=variables,
     )
-    interaction_consumed = await clarification_is_consumed(client, thread_id=thread_id)
     return {
-        "passed": resume["passed"] and interaction_consumed,
+        "passed": resume["passed"],
         "inspection": inspection,
-        "interaction_consumed": interaction_consumed,
         "resume": resume,
     }
 

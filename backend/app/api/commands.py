@@ -5,22 +5,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, status
 
-from app.api.errors import ApiProblem
 from app.api.rate_limit import limiter
 from app.core.config import get_settings
 from app.dependencies.auth import get_user_context
 from app.dependencies.commands import CommandDep
 from app.dependencies.resources import get_command_dispatcher
 from app.domain.commands import CommandSubmission
-from app.domain.errors import (
-    ActiveThreadRunError,
-    IdempotencyConflictError,
-    InteractionConflictError,
-)
 from app.domain.identity import UserContext
 from app.integrations.redis_command_dispatcher import RedisCommandDispatcher
-from app.schemas.commands import ClarificationChoiceRequest, CommandRequest, CommandRunResponse
-from app.services.clarification_service import ClarificationStateError
+from app.schemas.commands import CommandRequest, CommandRunResponse
 
 IdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", min_length=1, max_length=200)
@@ -85,44 +78,4 @@ async def create_thread_command_run(
         enqueue=dispatcher.enqueue,
         thread_id=thread_id,
     )
-    return _command_response(creation)
-
-
-@router.post(
-    "/api/threads/{thread_id}/clarification-responses",
-    response_model=CommandRunResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-@limiter.limit(lambda: get_settings().rate_limit_command)
-async def respond_to_clarification(
-    request: Request,
-    thread_id: UUID,
-    body: ClarificationChoiceRequest,
-    service: CommandDep,
-    user_context: UserContext = Depends(get_user_context),
-    dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
-    idempotency_key: IdempotencyKey = None,
-) -> CommandRunResponse:
-    del request
-    try:
-        creation = await service.create_or_get_clarification_run(
-            user_context,
-            thread_id=thread_id,
-            state_version=body.state_version,
-            option_key=body.option_key,
-            idempotency_key=idempotency_key,
-            enqueue=dispatcher.enqueue,
-        )
-    except (
-        ClarificationStateError,
-        IdempotencyConflictError,
-        InteractionConflictError,
-        ActiveThreadRunError,
-    ) as exc:
-        raise ApiProblem(
-            status_code=409,
-            code="CLARIFICATION_CONFLICT",
-            message=str(exc),
-        ) from exc
-
     return _command_response(creation)

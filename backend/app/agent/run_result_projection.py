@@ -3,24 +3,18 @@
 from __future__ import annotations
 
 from typing import Any
-from uuid import UUID
 
-from north import ClarificationRequest, RuntimeExecutionResult
+from north import RuntimeExecutionResult
 
-from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.presentation import public_text
 from app.contracts.conversation_presentations import build_dayboard_presentation
 from app.domain.execution import RunExecutionOutcome, RunExecutionOutcomeKind
-from app.domain.interactions import ClarificationPayload
-from app.services.clarification_service import ClarificationService, build_clarification_payload
 
 
 def project_run_result(
     result: RuntimeExecutionResult,
     *,
-    run_id: UUID,
     presentation_parts: list[dict[str, Any]],
-    clarification_candidates: RunClarificationCandidates | None = None,
 ) -> RunExecutionOutcome:
     clarification = result.clarification
     if clarification is None:
@@ -30,43 +24,18 @@ def project_run_result(
             presentation=build_dayboard_presentation(presentation_parts),
         )
 
-    payload = extract_clarification_payload(clarification, clarification_candidates)
-    if payload is None:
-        suggestions = (
-            list(clarification.options[:10])
-            if clarification.response_kind == "single_choice"
-            else None
-        )
-        return RunExecutionOutcome(
-            kind=RunExecutionOutcomeKind.needs_interaction,
-            result_message=clarification.question,
-            presentation=build_dayboard_presentation(presentation_parts, suggestions=suggestions),
-        )
-
-    pending = ClarificationService.build_pending(
-        run_id=run_id,
-        question=clarification.question,
-        payload=payload,
-    )
+    suggestions = None
+    if clarification.response_kind == "single_choice":
+        suggestions = list(
+            dict.fromkeys(
+                label.strip() for label in clarification.options if 0 < len(label.strip()) <= 240
+            )
+        )[:10]
     return RunExecutionOutcome(
         kind=RunExecutionOutcomeKind.needs_interaction,
         result_message=clarification.question,
-        presentation=build_dayboard_presentation(presentation_parts),
-        interaction=pending.interaction,
-        interaction_expires_at=pending.expires_at,
+        presentation=build_dayboard_presentation(presentation_parts, suggestions=suggestions),
     )
-
-
-def extract_clarification_payload(
-    clarification: ClarificationRequest,
-    binding: RunClarificationCandidates | None = None,
-) -> ClarificationPayload | None:
-    if binding is not None and binding.error is not None:
-        raise ValueError(binding.error)
-    candidates = binding.selected if binding is not None else ()
-    if binding is not None and candidates and binding.question != clarification.question:
-        raise ValueError("Clarification question does not match the selected candidate set")
-    return build_clarification_payload(candidates) if candidates else None
 
 
 def extract_final_message(result: Any) -> str:

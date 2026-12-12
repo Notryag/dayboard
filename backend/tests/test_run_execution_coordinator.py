@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -10,7 +10,6 @@ import pytest
 from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.domain.conversations import (
     ConversationRole,
-    ConversationState,
     ConversationThread,
     ConversationThreadStatus,
 )
@@ -20,7 +19,6 @@ from app.domain.execution import (
     RunExecutionOutcomeKind,
 )
 from app.domain.identity import UserContext
-from app.domain.pending_interaction import PendingInteraction
 from app.domain.presentations import PresentationEnvelope
 from app.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
 from app.contracts.execution_ports import RunCompletionCallback, RunFailureCallback
@@ -34,10 +32,7 @@ class MemoryRunStore:
         return self.record if self.record.id == run_id else None
 
     async def get(self, context: UserContext, run_id: UUID) -> AgentRun | None:
-        if (
-            run_id != self.record.id
-            or context.user_id != self.record.user_id
-        ):
+        if run_id != self.record.id or context.user_id != self.record.user_id:
             return None
         return self.record
 
@@ -70,9 +65,7 @@ class MemoryRunStore:
                     message_count if message_count is not None else current.message_count
                 ),
                 "last_ai_message": (
-                    last_ai_message
-                    if last_ai_message is not None
-                    else current.last_ai_message
+                    last_ai_message if last_ai_message is not None else current.last_ai_message
                 ),
                 "updated_at": datetime.now(UTC),
             }
@@ -179,8 +172,7 @@ class MemoryRunEventStore:
         return [
             event
             for event in self.records
-            if event.thread_id == thread_id
-            and event.category == AgentRunEventCategory.message
+            if event.thread_id == thread_id and event.category == AgentRunEventCategory.message
         ]
 
     async def list_message_page_for_thread(
@@ -209,53 +201,8 @@ class MemoryThreadStore:
         context: UserContext,
         thread_id: UUID,
     ) -> ConversationThread | None:
-        if (
-            thread_id != self.record.id
-            or context.user_id != self.record.user_id
-        ):
+        if thread_id != self.record.id or context.user_id != self.record.user_id:
             return None
-        return self.record
-
-
-class MemoryStateStore:
-    def __init__(self) -> None:
-        self.record: ConversationState | None = None
-
-    async def set_interaction(
-        self,
-        context: UserContext,
-        *,
-        thread_id: UUID,
-        interaction: PendingInteraction,
-        expires_at: datetime,
-    ) -> ConversationState:
-        del context
-        self.record = ConversationState(
-            thread_id=thread_id,
-            interaction=interaction,
-            version=(self.record.version + 1) if self.record is not None else 1,
-            expires_at=expires_at,
-            updated_at=datetime.now(UTC),
-        )
-        return self.record
-
-    async def clear_interaction(
-        self,
-        context: UserContext,
-        thread_id: UUID,
-    ) -> ConversationState | None:
-        del context
-        if self.record is None:
-            return None
-        self.record = self.record.model_copy(
-            update={
-                "interaction": None,
-                "version": self.record.version + 1,
-                "expires_at": None,
-                "updated_at": datetime.now(UTC),
-            }
-        )
-        assert self.record.thread_id == thread_id
         return self.record
 
 
@@ -297,7 +244,6 @@ class MemoryRunUnitOfWork:
             )
         )
         self.threads = MemoryThreadStore(thread)
-        self.states = MemoryStateStore()
         self.commits = 0
         self.rollbacks = 0
 
@@ -399,53 +345,6 @@ def test_completed_run_and_assistant_message_share_terminal_commit() -> None:
     asyncio.run(scenario())
 
 
-def test_interaction_outcome_persists_versioned_platform_event() -> None:
-    async def scenario() -> None:
-        context = build_context()
-        unit_of_work = MemoryRunUnitOfWork(context, status=AgentRunStatus.running)
-        interaction = PendingInteraction(
-            interaction_type="example.choice",
-            schema_version=1,
-            source_run_id=unit_of_work.runs.record.id,
-            prompt="选择哪一个？",
-            payload={"options": ["a", "b"]},
-        )
-        expires_at = datetime.now(UTC) + timedelta(hours=1)
-
-        async def request_interaction(run, on_completed, on_failed) -> None:
-            del run, on_failed
-            await on_completed(
-                RunExecutionOutcome(
-                    kind=RunExecutionOutcomeKind.needs_interaction,
-                    result_message=interaction.prompt,
-                    interaction=interaction,
-                    interaction_expires_at=expires_at,
-                )
-            )
-
-        await RunExecutionCoordinator(unit_of_work).execute_for_worker(
-            unit_of_work.runs.record.id,
-            CallbackDriver(request_interaction),
-            timezone=context.timezone,
-            locale=context.locale,
-        )
-
-        assert unit_of_work.runs.record.status == AgentRunStatus.needs_clarification
-        assert unit_of_work.states.record is not None
-        assert unit_of_work.states.record.interaction == interaction
-        event = unit_of_work.events.records[-1]
-        assert event.event_type == "message.ai"
-        lifecycle_event = unit_of_work.events.records[-2]
-        assert lifecycle_event.event_type == "run.needs_clarification"
-        assert lifecycle_event.extension is not None
-        assert lifecycle_event.extension.kind == "agent-platform.interaction-state"
-        assert lifecycle_event.extension.schema_version == 1
-        assert lifecycle_event.extension.payload == {"state_version": 1}
-        assert unit_of_work.commits == 1
-
-    asyncio.run(scenario())
-
-
 def test_driver_failure_persists_terminal_failure_before_propagating() -> None:
     async def scenario() -> None:
         context = build_context()
@@ -539,11 +438,14 @@ def test_terminal_race_does_not_overwrite_cancelled_run() -> None:
             )
 
         assert unit_of_work.runs.record.status == AgentRunStatus.cancelled
-        assert await unit_of_work.events.get_message_for_run(
-            context,
-            unit_of_work.runs.record.id,
-            ConversationRole.assistant,
-        ) is None
+        assert (
+            await unit_of_work.events.get_message_for_run(
+                context,
+                unit_of_work.runs.record.id,
+                ConversationRole.assistant,
+            )
+            is None
+        )
         assert unit_of_work.commits == 0
 
     asyncio.run(scenario())

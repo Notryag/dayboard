@@ -8,7 +8,6 @@ from uuid import UUID
 
 from north import AgentPlugin, AppConfig, CompactionHook, build_agent
 
-from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.plugins import build_dayboard_plugins
 from app.agent.prompts import (
     DAYBOARD_SUMMARY_PROMPT,
@@ -95,7 +94,6 @@ def build_dayboard_agent(
     run_id: UUID | None = None,
     checkpointer=None,
     compaction_hooks: list[CompactionHook] | None = None,
-    clarification_candidates: RunClarificationCandidates | None = None,
 ):
     resolved_settings = settings or get_settings()
     resolved_tools = list(tools or [])
@@ -130,7 +128,6 @@ def build_dayboard_agent(
     plugins = build_dayboard_plugins(
         tools=resolved_tools,
         runtime_context=build_runtime_scheduling_context(resolved_context),
-        clarification_candidates=clarification_candidates,
     )
     # North's own frozen FunctionPlugin is compatible at runtime, but its
     # AgentPlugin protocol incorrectly declares these metadata fields writable.

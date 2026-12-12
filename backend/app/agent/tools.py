@@ -8,7 +8,6 @@ from zoneinfo import ZoneInfo
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, model_validator
 
-from app.agent.clarification_candidates import RunClarificationCandidates
 from app.domain.calendar import Reminder
 from app.domain.tasks import TaskStatus
 from app.schemas.calendar import (
@@ -264,8 +263,6 @@ def _schedule_items_artifact(
 
 def build_scheduling_tools(
     service: SchedulingToolService,
-    *,
-    clarification_candidates: RunClarificationCandidates | None = None,
 ) -> list[StructuredTool]:
     """Expose model-visible fields while keeping the user and Run server-owned."""
     context = service.context
@@ -355,10 +352,6 @@ def build_scheduling_tools(
             "calendar",
             snapshots,
         )
-        if clarification_candidates is not None:
-            content["candidate_set_key"] = clarification_candidates.register(
-                snapshots, has_more=has_more, kind="calendar"
-            )
         return content, artifact
 
     async def agent_reschedule_calendar_entry(input_data: AgentRescheduleCalendarEntryInput):
@@ -438,10 +431,6 @@ def build_scheduling_tools(
             "task",
             snapshots,
         )
-        if clarification_candidates is not None:
-            content["candidate_set_key"] = clarification_candidates.register(
-                snapshots, has_more=has_more, kind="task"
-            )
         return content, artifact
 
     async def agent_update_task_item(input_data: AgentUpdateTaskItemInput):

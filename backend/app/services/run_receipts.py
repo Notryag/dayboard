@@ -75,7 +75,6 @@ async def save_run_receipt(
     conversations = ConversationService(
         threads=unit_of_work.threads,
         events=unit_of_work.events,
-        states=unit_of_work.states,
     )
     await update_receipt_message(conversations, context, run, [receipt], content="")
 

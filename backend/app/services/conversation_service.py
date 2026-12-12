@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from app.repositories.conversation_repository import (
-    ConversationStateRepository,
     ConversationThreadRepository,
 )
 from app.repositories.run_repository import AgentRunEventRepository
@@ -14,17 +12,14 @@ from app.domain.conversations import (
     ConversationMessage,
     ConversationMessagePage,
     ConversationRole,
-    ConversationState,
     ConversationThread,
     ConversationThreadStatus,
 )
 from app.domain.errors import (
     ConversationArchivedError,
     ConversationNotFoundError,
-    InteractionConflictError,
 )
 from app.domain.identity import UserContext
-from app.domain.pending_interaction import PendingInteraction
 from app.domain.presentations import PresentationEnvelope
 from app.domain.events import EventExtensionEnvelope
 from app.domain.runs import AgentRunEvent
@@ -36,11 +31,9 @@ class ConversationService:
         *,
         threads: ConversationThreadRepository,
         events: AgentRunEventRepository,
-        states: ConversationStateRepository,
     ) -> None:
         self.threads = threads
         self.events = events
-        self.states = states
 
     async def create_thread(
         self,
@@ -148,9 +141,7 @@ class ConversationService:
         context: UserContext,
         run_id: UUID,
     ) -> ConversationMessage | None:
-        event = await self.events.get_message_for_run(
-            context, run_id, ConversationRole.assistant
-        )
+        event = await self.events.get_message_for_run(context, run_id, ConversationRole.assistant)
         return _message_from_event(event) if event is not None else None
 
     async def get_execution_input_for_run(
@@ -175,56 +166,6 @@ class ConversationService:
         if thread is None:
             raise ConversationNotFoundError("Conversation thread not found")
         return thread
-
-    async def get_state(
-        self,
-        context: UserContext,
-        thread_id: UUID,
-    ) -> ConversationState | None:
-        await self.require_thread(context, thread_id)
-        return await self.states.get(context, thread_id)
-
-    async def set_interaction(
-        self,
-        context: UserContext,
-        *,
-        thread_id: UUID,
-        interaction: PendingInteraction,
-        expires_at: datetime,
-    ) -> ConversationState:
-        await self.require_thread(context, thread_id)
-        return await self.states.set_interaction(
-            context,
-            thread_id=thread_id,
-            interaction=interaction,
-            expires_at=expires_at,
-        )
-
-    async def consume_interaction(
-        self,
-        context: UserContext,
-        *,
-        thread_id: UUID,
-        expected_version: int,
-    ) -> ConversationState:
-        state = await self.states.consume_interaction(
-            context,
-            thread_id=thread_id,
-            expected_version=expected_version,
-            consumed_at=datetime.now(UTC),
-        )
-        if state is None:
-            raise InteractionConflictError(
-                "Interaction is missing, expired, or changed; refresh and try again"
-            )
-        return state
-
-    async def clear_interaction(
-        self,
-        context: UserContext,
-        thread_id: UUID,
-    ) -> ConversationState | None:
-        return await self.states.clear_interaction(context, thread_id)
 
 
 def _presentation_extension(

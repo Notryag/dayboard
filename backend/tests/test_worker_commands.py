@@ -38,7 +38,6 @@ async def test_worker_restores_execution_context_from_persisted_run(monkeypatch)
                 )
             ),
             threads=SimpleNamespace(),
-            states=SimpleNamespace(),
             rollback=AsyncMock(),
         ),
     )
@@ -60,9 +59,7 @@ async def test_worker_restores_execution_context_from_persisted_run(monkeypatch)
     )
     monkeypatch.setattr(
         "app.workers.commands.build_run_execution_scope",
-        lambda session, **kwargs: (
-            captured.update(session=session, **kwargs) or scope
-        ),
+        lambda session, **kwargs: captured.update(session=session, **kwargs) or scope,
     )
 
     await execute_command_run(

@@ -3,7 +3,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.conversation_repository import (
-    ConversationStateRepository,
     ConversationThreadRepository,
 )
 from app.repositories.run_repository import (
@@ -16,7 +15,6 @@ class SqlAlchemyRunUnitOfWork:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.threads = ConversationThreadRepository(session)
-        self.states = ConversationStateRepository(session)
         self.runs = AgentRunRepository(session)
         self.events = AgentRunEventRepository(session)
 

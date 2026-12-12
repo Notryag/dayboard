@@ -11,59 +11,13 @@ from north import ClarificationRequest
 from north.runtime import MemoryStreamBridge
 from structlog.testing import capture_logs
 
-from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import DayboardRunExecutionDriver
-from app.agent.run_result_projection import extract_clarification_payload, project_run_result
+from app.agent.run_result_projection import project_run_result
 from app.core.config import Settings
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunStatus
 from app.services.provider_budget_service import ProviderBudgetService
-
-
-def test_clarification_state_uses_real_search_tool_candidates() -> None:
-    entry_id = uuid4()
-    presentation_parts = [
-        {
-            "tool_call_id": "search-1",
-            "operation": "calendar_entry_found",
-            "item": {
-                "kind": "calendar",
-                "value": {
-                    "id": str(entry_id),
-                    "row_version": 4,
-                    "title": "产品会议",
-                    "timing_kind": "timed",
-                    "scheduled_date": None,
-                    "start_time": "2026-07-11T00:00:00+00:00",
-                    "end_time": "2026-07-11T01:00:00+00:00",
-                    "timezone": "Asia/Shanghai",
-                    "status": "scheduled",
-                    "user_id": "must-not-persist",
-                },
-            },
-        }
-    ]
-
-    binding = RunClarificationCandidates()
-    key = binding.register(
-        [presentation_parts[0]["item"]["value"]], has_more=False, kind="calendar"
-    )
-    binding.ask(question="选择哪一个？", candidate_set_key=key)
-    payload = extract_clarification_payload(
-        ClarificationRequest(question="选择哪一个？"),
-        binding,
-    )
-
-    assert payload.response_kind == "calendar_choice"
-    candidate = payload.candidates[0]
-    assert candidate.kind == "calendar"
-    assert candidate.id == entry_id
-    assert candidate.row_version == 4
-    assert payload.presentation is not None
-    assert payload.presentation.type == "calendar_entry_choice"
-    assert payload.presentation.options[0].title == "产品会议"
-    assert not hasattr(candidate, "user_id")
 
 
 def test_suggestions_belong_to_the_message_without_pending_state() -> None:
@@ -72,10 +26,7 @@ def test_suggestions_belong_to_the_message_without_pending_state() -> None:
         response_kind="single_choice",
         options=("09:00", "14:00", "其他时间"),
     )
-    outcome = project_run_result(
-        SimpleNamespace(clarification=request), run_id=uuid4(), presentation_parts=[]
-    )
-    assert outcome.interaction is None
+    outcome = project_run_result(SimpleNamespace(clarification=request), presentation_parts=[])
     assert outcome.presentation.payload["suggestions"] == list(request.options)
 
 
@@ -437,7 +388,6 @@ async def test_dayboard_driver_maps_north_clarification_result_to_platform_outco
     assert built["context"] == user_context
     assert built["run_id"] == run_id
     assert outcomes[0].result_message == "几点开始？"
-    assert outcomes[0].interaction is None
 
 
 async def test_dayboard_driver_logs_and_projects_failure(
@@ -494,3 +444,59 @@ async def test_dayboard_driver_logs_and_projects_failure(
 
     assert recorded_failures == [("RuntimeError", "provider unavailable")]
     assert any(event["event"] == "dayboard.command.failed" for event in logs)
+
+
+async def test_native_clarification_tool(monkeypatch):
+    from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from app.agent.factory import build_dayboard_agent
+    from app.core.config import Settings
+
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    captured = []
+
+    class ToolModel(FakeMessagesListChatModel):
+        def bind_tools(self, tools, **kwargs):
+            captured.extend(tools)
+            return self
+
+    model = ToolModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "ask_clarification",
+                        "id": "ask-1",
+                        "args": {
+                            "question": "哪项体检？",
+                            "response_kind": "single_choice",
+                            "options": ["周一体检", "周二体检"],
+                        },
+                    }
+                ],
+            ),
+            AIMessage(content="请选择体检。"),
+        ]
+    )
+    monkeypatch.setattr("north.agent.create_chat_model", lambda *args, **kwargs: model)
+    agent = build_dayboard_agent(
+        Settings(APP_MODEL_NAME="openai:test", NORTH_SUMMARIZATION_ENABLED=False),
+        tools=[],
+        checkpointer=InMemorySaver(),
+    )
+    config = {"configurable": {"thread_id": str(uuid4())}}
+    result = await agent.ainvoke({"messages": [HumanMessage(content="改期体检")]}, config)
+    assert result["clarification_request"]["question"] == "哪项体检？"
+    assert list(result["clarification_request"]["options"]) == ["周一体检", "周二体检"]
+    ask_tools = [tool for tool in captured if getattr(tool, "name", None) == "ask_clarification"]
+    assert ask_tools
+    assert all("candidate_set_key" not in tool.args for tool in ask_tools)
+    reply = await agent.ainvoke({"messages": [HumanMessage(content="周一体检")]}, config)
+    assert not reply.get("clarification_request")
+    assert [m.content for m in reply["messages"] if isinstance(m, HumanMessage)] == [
+        "改期体检",
+        "周一体检",
+    ]

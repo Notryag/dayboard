@@ -8,7 +8,6 @@ from fastapi import Depends
 from app.dependencies.conversation_and_runs import build_run_coordinator
 from app.dependencies.session import SessionDep
 from app.domain.identity import UserContext
-from app.services.clarification_service import ClarificationService
 from app.services.command_service import CommandService
 from app.services.run_service import project_run_failure
 
@@ -23,7 +22,6 @@ def build_command_service(session: SessionDep) -> CommandService:
         unit_of_work=execution.unit_of_work,
         conversations=execution.conversations,
         runs=execution.runs,
-        clarifications=ClarificationService(execution.conversations),
         on_enqueue_failure=on_enqueue_failure,
     )
 

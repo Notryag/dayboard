@@ -169,7 +169,6 @@ class AgentRunService:
         run: AgentRun,
         *,
         question: str,
-        extension: EventExtensionEnvelope | None = None,
     ) -> bool:
         transitioned = await self.runs.transition_status(
             context,
@@ -188,7 +187,6 @@ class AgentRunService:
             event_type="run.needs_clarification",
             category=AgentRunEventCategory.clarification,
             content=question,
-            extension=extension,
         )
         return True
 

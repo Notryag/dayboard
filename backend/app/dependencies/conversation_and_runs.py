@@ -11,7 +11,6 @@ from app.dependencies.session import SessionDep
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun
 from app.repositories.conversation_repository import (
-    ConversationStateRepository,
     ConversationThreadRepository,
 )
 from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
@@ -24,7 +23,6 @@ def build_conversation_service(session: SessionDep) -> ConversationService:
     return ConversationService(
         threads=ConversationThreadRepository(session),
         events=AgentRunEventRepository(session),
-        states=ConversationStateRepository(session),
     )
 
 

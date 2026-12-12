@@ -361,23 +361,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/threads/{thread_id}/state": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Thread State */
-        get: operations["get_thread_state_api_threads__thread_id__state_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/command-runs": {
         parameters: {
             query?: never;
@@ -406,23 +389,6 @@ export interface paths {
         put?: never;
         /** Create Thread Command Run */
         post: operations["create_thread_command_run_api_threads__thread_id__command_runs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/threads/{thread_id}/clarification-responses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Respond To Clarification */
-        post: operations["respond_to_clarification_api_threads__thread_id__clarification_responses_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -715,32 +681,6 @@ export interface components {
              */
             language: string | null;
         };
-        /** CalendarEntryChoiceOption */
-        CalendarEntryChoiceOption: {
-            /** Key */
-            key: string;
-            /** Title */
-            title: string;
-            timing_kind: components["schemas"]["CalendarTimingKind"];
-            /** Scheduled Date */
-            scheduled_date?: string | null;
-            /** Start Time */
-            start_time?: string | null;
-            /** End Time */
-            end_time?: string | null;
-            /** Timezone */
-            timezone: string;
-        };
-        /** CalendarEntryChoicePresentation */
-        CalendarEntryChoicePresentation: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "calendar_entry_choice";
-            /** Options */
-            options: components["schemas"]["CalendarEntryChoiceOption"][];
-        };
         /** CalendarEntryUpdateRequest */
         CalendarEntryUpdateRequest: {
             /** Expected Row Version */
@@ -814,62 +754,6 @@ export interface components {
          * @enum {string}
          */
         CalendarTimingKind: "timed" | "anytime";
-        /** ClarificationChoiceRequest */
-        ClarificationChoiceRequest: {
-            /** State Version */
-            state_version: number;
-            /** Option Key */
-            option_key: string;
-        };
-        /** ClarificationConversationState */
-        ClarificationConversationState: {
-            /**
-             * Thread Id
-             * Format: uuid
-             */
-            thread_id: string;
-            interaction: components["schemas"]["ClarificationInteractionView"];
-            /** Version */
-            version: number;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /** ClarificationInteractionView */
-        ClarificationInteractionView: {
-            /**
-             * Interaction Type
-             * @default dayboard.clarification
-             * @constant
-             */
-            interaction_type: "dayboard.clarification";
-            /**
-             * Schema Version
-             * @default 1
-             * @constant
-             */
-            schema_version: 1;
-            /**
-             * Source Run Id
-             * Format: uuid
-             */
-            source_run_id: string;
-            /** Prompt */
-            prompt: string;
-            payload: components["schemas"]["ClarificationPublicPayload"];
-        };
-        /** ClarificationPublicPayload */
-        ClarificationPublicPayload: {
-            /** Presentation */
-            presentation?: (components["schemas"]["SuggestedChoicePresentation"] | components["schemas"]["CalendarEntryChoicePresentation"] | components["schemas"]["TaskItemChoicePresentation"]) | null;
-        };
         /** CommandRequest */
         CommandRequest: {
             /** Message */
@@ -1196,41 +1080,6 @@ export interface components {
             operation: "calendar_entry_created" | "calendar_entry_found" | "calendar_entry_rescheduled" | "calendar_entry_cancelled" | "task_item_created" | "task_item_found" | "task_item_updated";
             /** Item */
             item: components["schemas"]["CalendarPresentationItem"] | components["schemas"]["TaskPresentationItem"];
-        };
-        /** SuggestedChoiceOption */
-        SuggestedChoiceOption: {
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-        };
-        /** SuggestedChoicePresentation */
-        SuggestedChoicePresentation: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "suggested_choice";
-            /** Options */
-            options: components["schemas"]["SuggestedChoiceOption"][];
-        };
-        /** TaskItemChoiceOption */
-        TaskItemChoiceOption: {
-            /** Key */
-            key: string;
-            /** Title */
-            title: string;
-            status: components["schemas"]["TaskStatus"];
-        };
-        /** TaskItemChoicePresentation */
-        TaskItemChoicePresentation: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "task_item_choice";
-            /** Options */
-            options: components["schemas"]["TaskItemChoiceOption"][];
         };
         /** TaskItemUpdateRequest */
         TaskItemUpdateRequest: {
@@ -2051,37 +1900,6 @@ export interface operations {
             };
         };
     };
-    get_thread_state_api_threads__thread_id__state_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                thread_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClarificationConversationState"] | null;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     create_command_run_api_command_runs_post: {
         parameters: {
             query?: never;
@@ -2131,43 +1949,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CommandRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CommandRunResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    respond_to_clarification_api_threads__thread_id__clarification_responses_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string | null;
-            };
-            path: {
-                thread_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ClarificationChoiceRequest"];
             };
         };
         responses: {

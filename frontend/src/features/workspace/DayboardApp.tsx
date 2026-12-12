@@ -40,8 +40,6 @@ function ChatHome() {
     activityState,
     bootstrapError,
     cancelActiveRun,
-    chooseClarification,
-    conversationState,
     hasOlderMessages,
     isSubmitting,
     isLoadingOlderMessages,
@@ -77,7 +75,7 @@ function ChatHome() {
       if (container) container.scrollTop = container.scrollHeight;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [conversationState, isSubmitting, lastMessage?.id, lastMessage?.parts, lastMessage?.text]);
+  }, [lastMessage?.suggestions, isSubmitting, lastMessage?.id, lastMessage?.parts, lastMessage?.text]);
 
   function handleScheduleChanged(change?: ScheduleChange) {
     markScheduleChanged();
@@ -168,14 +166,12 @@ function ChatHome() {
               role="region"
             >
               <ChatMessageList
-                conversationState={conversationState}
                 hasOlderMessages={hasOlderMessages}
                 isLoadingOlderMessages={isLoadingOlderMessages}
                 isSubmitting={isSubmitting}
                 messages={messages}
                 onChanged={handleScheduleChanged}
                 onSuggestion={(text) => void submitCommand(text)}
-                onClarificationChoice={(optionKey) => void chooseClarification(optionKey)}
                 onLoadOlderMessages={() => void loadOlderMessages()}
                 scrollRef={messagesRef}
                 timezone={timezone}

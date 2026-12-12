@@ -11,7 +11,6 @@ from north import CompactionHook, RunExecutor
 from north.runtime import StreamBridge
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import (
     DayboardRunExecutionDriver,
@@ -48,7 +47,6 @@ def build_run_execution_scope(
     resolved_settings = settings or get_settings()
     session_lock = asyncio.Lock()
     coordinator = build_run_coordinator(session)
-    clarification_candidates = RunClarificationCandidates()
 
     def create_agent(
         context: UserContext,
@@ -64,14 +62,11 @@ def build_run_execution_scope(
         )
         return build_dayboard_agent(
             resolved_settings,
-            tools=build_scheduling_tools(
-                service, clarification_candidates=clarification_candidates
-            ),
+            tools=build_scheduling_tools(service),
             context=context,
             run_id=run_id,
             checkpointer=checkpointer,
             compaction_hooks=list(compaction_hooks),
-            clarification_candidates=clarification_candidates,
         )
 
     driver = DayboardRunExecutionDriver(
@@ -84,7 +79,6 @@ def build_run_execution_scope(
         stream_bridge=stream_bridge,
         executor_factory=executor_factory,
         session_lock=session_lock,
-        clarification_candidates=clarification_candidates,
     )
     return RunExecutionScope(
         coordinator=coordinator,
