@@ -376,11 +376,12 @@ class CalendarEntryRepository:
         )
         return _from_row(row) if row else None
 
-    async def complete_from_ui(
+    async def set_completed_from_ui(
         self,
         context: UserContext,
         *,
         entry_id: UUID,
+        completed: bool,
         expected_row_version: int,
     ) -> CalendarEntry | None:
         now = func.now()
@@ -391,37 +392,14 @@ class CalendarEntryRepository:
                 CalendarEntryRow.user_id == context.user_id,
                 CalendarEntryRow.row_version == expected_row_version,
                 CalendarEntryRow.deleted_at.is_(None),
-                CalendarEntryRow.completed_at.is_(None),
+                CalendarEntryRow.completed_at.is_(None)
+                if completed
+                else CalendarEntryRow.completed_at.is_not(None),
             )
             .values(
-                completed_at=now,
+                completed_at=now if completed else None,
                 row_version=CalendarEntryRow.row_version + 1,
                 updated_at=now,
-            )
-            .returning(CalendarEntryRow)
-        )
-        return _from_row(row) if row else None
-
-    async def reopen_from_ui(
-        self,
-        context: UserContext,
-        *,
-        entry_id: UUID,
-        expected_row_version: int,
-    ) -> CalendarEntry | None:
-        row = await self.session.scalar(
-            update(CalendarEntryRow)
-            .where(
-                CalendarEntryRow.id == entry_id,
-                CalendarEntryRow.user_id == context.user_id,
-                CalendarEntryRow.row_version == expected_row_version,
-                CalendarEntryRow.deleted_at.is_(None),
-                CalendarEntryRow.completed_at.is_not(None),
-            )
-            .values(
-                completed_at=None,
-                row_version=CalendarEntryRow.row_version + 1,
-                updated_at=func.now(),
             )
             .returning(CalendarEntryRow)
         )

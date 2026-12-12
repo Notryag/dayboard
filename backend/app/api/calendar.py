@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, Query
 from app.dependencies.auth import get_user_context
 from app.dependencies.scheduling import CalendarDep
 from app.dependencies.session import commit_on_success
-from app.domain.calendar import CalendarTimingKind
 from app.domain.identity import UserContext
 from app.schemas.calendar import CalendarEntryUpdateRequest, CalendarEntryView
 from app.schemas.scheduling import ScheduleMutationRequest, SchedulePage
@@ -69,9 +68,10 @@ async def complete_calendar_entry_from_ui(
     service: CalendarDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
-    entry = await service.complete_calendar_entry_from_ui(
+    entry = await service.set_calendar_entry_completed_from_ui(
         user_context,
         entry_id=entry_id,
+        completed=True,
         expected_row_version=body.expected_row_version,
     )
     return CalendarEntryView.from_domain(entry)
@@ -86,9 +86,10 @@ async def reopen_calendar_entry_from_ui(
     service: CalendarDep,
     user_context: UserContext = Depends(get_user_context),
 ) -> CalendarEntryView:
-    entry = await service.reopen_calendar_entry_from_ui(
+    entry = await service.set_calendar_entry_completed_from_ui(
         user_context,
         entry_id=entry_id,
+        completed=False,
         expected_row_version=body.expected_row_version,
     )
     return CalendarEntryView.from_domain(entry)
@@ -104,15 +105,6 @@ async def update_calendar_entry_from_ui(
     entry = await service.update_calendar_entry_from_ui(
         user_context,
         entry_id=entry_id,
-        title=body.title,
-        timing_kind=CalendarTimingKind(body.timing_kind),
-        scheduled_date=body.scheduled_date,
-        start_time=body.start_time,
-        end_time=(
-            body.start_time + timedelta(minutes=body.duration_minutes)
-            if body.start_time is not None and body.duration_minutes is not None
-            else None
-        ),
-        expected_row_version=body.expected_row_version,
+        data=body,
     )
     return CalendarEntryView.from_domain(entry)

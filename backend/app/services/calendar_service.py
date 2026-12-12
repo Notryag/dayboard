@@ -15,6 +15,7 @@ from app.schemas.calendar import (
     CalendarEntryCancellationResult,
     CalendarEntryRescheduleResult,
     CalendarEntryToolResult,
+    CalendarEntryUpdateRequest,
     CalendarEntryView,
     CancelCalendarEntryInput,
     CreateCalendarEntryInput,
@@ -246,13 +247,6 @@ class CalendarService:
             limit=limit,
         )
 
-    async def get_calendar_entry(
-        self,
-        context: UserContext,
-        entry_id: UUID,
-    ) -> CalendarEntry | None:
-        return await self.calendar_entries.get(context, entry_id)
-
     async def reschedule_calendar_entry(
         self,
         context: UserContext,
@@ -301,7 +295,7 @@ class CalendarService:
                 summary=f"{repeated.title} is already updated",
             )
 
-        existing = await self._require_calendar_entry(context, data.calendar_entry_id)
+        existing = await self.require_calendar_entry(context, data.calendar_entry_id)
         if existing.row_version != data.expected_row_version:
             raise CalendarEntryChangedError(
                 "Calendar entry changed after it was selected; search again before updating"
@@ -418,7 +412,7 @@ class CalendarService:
         entry_id: UUID,
         expected_row_version: int,
     ) -> CalendarEntry:
-        await self._require_calendar_entry(context, entry_id)
+        await self.require_calendar_entry(context, entry_id)
         entry = await self.calendar_entries.cancel_from_ui(
             context,
             entry_id=entry_id,
@@ -429,39 +423,22 @@ class CalendarService:
         await sync_reminder(self.reminders, context, entry)
         return entry
 
-    async def complete_calendar_entry_from_ui(
+    async def set_calendar_entry_completed_from_ui(
         self,
         context: UserContext,
         *,
         entry_id: UUID,
+        completed: bool,
         expected_row_version: int,
     ) -> CalendarEntry:
-        current = await self._require_calendar_entry(context, entry_id)
-        if current.completed_at is not None:
+        current = await self.require_calendar_entry(context, entry_id)
+        is_completed = current.completed_at is not None
+        if is_completed == completed:
             return current
-        entry = await self.calendar_entries.complete_from_ui(
+        entry = await self.calendar_entries.set_completed_from_ui(
             context,
             entry_id=entry_id,
-            expected_row_version=expected_row_version,
-        )
-        if entry is None:
-            raise ScheduleItemConflictError("Calendar entry changed before this operation")
-        await sync_reminder(self.reminders, context, entry)
-        return entry
-
-    async def reopen_calendar_entry_from_ui(
-        self,
-        context: UserContext,
-        *,
-        entry_id: UUID,
-        expected_row_version: int,
-    ) -> CalendarEntry:
-        current = await self._require_calendar_entry(context, entry_id)
-        if current.completed_at is None:
-            return current
-        entry = await self.calendar_entries.reopen_from_ui(
-            context,
-            entry_id=entry_id,
+            completed=completed,
             expected_row_version=expected_row_version,
         )
         if entry is None:
@@ -474,31 +451,29 @@ class CalendarService:
         context: UserContext,
         *,
         entry_id: UUID,
-        title: str,
-        timing_kind: CalendarTimingKind,
-        scheduled_date: date | None,
-        start_time: datetime | None,
-        end_time: datetime | None,
-        expected_row_version: int,
+        data: CalendarEntryUpdateRequest,
     ) -> CalendarEntry:
-        await self._require_calendar_entry(context, entry_id)
+        await self.require_calendar_entry(context, entry_id)
+        end_time = None
+        if data.start_time is not None and data.duration_minutes is not None:
+            end_time = data.start_time + timedelta(minutes=data.duration_minutes)
         entry = await self.calendar_entries.update_from_ui(
             context,
             entry_id=entry_id,
-            title=title,
-            timing_kind=timing_kind,
-            scheduled_date=scheduled_date,
-            start_time=start_time,
+            title=data.title,
+            timing_kind=CalendarTimingKind(data.timing_kind),
+            scheduled_date=data.scheduled_date,
+            start_time=data.start_time,
             end_time=end_time,
-            expected_row_version=expected_row_version,
+            expected_row_version=data.expected_row_version,
         )
         if entry is None:
             raise ScheduleItemConflictError("Calendar entry changed before this operation")
         await sync_reminder(self.reminders, context, entry)
         return entry
 
-    async def _require_calendar_entry(self, context: UserContext, entry_id: UUID) -> CalendarEntry:
-        entry = await self.get_calendar_entry(context, entry_id)
+    async def require_calendar_entry(self, context: UserContext, entry_id: UUID) -> CalendarEntry:
+        entry = await self.calendar_entries.get(context, entry_id)
         if entry is None:
             raise CalendarEntryNotFoundError("Calendar entry not found")
         return entry

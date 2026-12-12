@@ -15,6 +15,7 @@ from app.schemas.tasks import (
     CreateTaskItemInput,
     SearchTaskItemsInput,
     TaskItemToolResult,
+    TaskItemUpdateRequest,
     TaskItemView,
     UpdateTaskItemInput,
 )
@@ -242,17 +243,15 @@ class TaskService:
         context: UserContext,
         *,
         task_id: UUID,
-        title: str,
-        due_at: datetime | None,
-        expected_row_version: int,
+        data: TaskItemUpdateRequest,
     ) -> TaskItem:
         await self._require_task_item(context, task_id)
         task = await self.task_items.update_from_ui(
             context,
             task_id=task_id,
-            title=title,
-            due_at=due_at,
-            expected_row_version=expected_row_version,
+            title=data.title,
+            due_at=data.due_at,
+            expected_row_version=data.expected_row_version,
         )
         if task is None:
             raise ScheduleItemConflictError("Task item changed before this operation")

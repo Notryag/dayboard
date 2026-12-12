@@ -622,10 +622,9 @@ async def test_reschedule_duration_shortens_entry_without_moving_adjacent_entry(
         2026, 7, 24, 16, 30, tzinfo=ZoneInfo("Asia/Shanghai")
     )
     assert shortened.conflicts == []
-    persisted_shopping = await calendar_service.get_calendar_entry(
+    persisted_shopping = await calendar_service.require_calendar_entry(
         user_context, shopping.calendar_entry.id
     )
-    assert persisted_shopping is not None
     assert persisted_shopping.row_version == shopping.calendar_entry.row_version
     assert persisted_shopping.start_time == shopping.calendar_entry.start_time
     assert persisted_shopping.end_time == shopping.calendar_entry.end_time

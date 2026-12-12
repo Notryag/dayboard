@@ -87,9 +87,7 @@ async def update_task_item_from_ui(
     task = await service.update_task_item_from_ui(
         user_context,
         task_id=task_id,
-        title=body.title,
-        due_at=body.due_at,
-        expected_row_version=body.expected_row_version,
+        data=body,
     )
     return TaskItemView.from_domain(task)
 
