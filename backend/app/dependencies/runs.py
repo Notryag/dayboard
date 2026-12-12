@@ -15,12 +15,10 @@ from app.agent.budget import ProviderBudgetGuard
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.factory import build_dayboard_agent
 from app.agent.run_execution import (
-    DayboardAgentFactory,
     DayboardRunExecutionDriver,
     RunExecutorFactory,
 )
 from app.contracts.provider_usage_ports import ProviderUsageSettlementPort
-from app.contracts.run_unit_of_work import RunUnitOfWork
 from app.core.config import Settings, get_settings
 from app.db.provider_usage_settlement import SqlAlchemyProviderUsageSettlement
 from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
@@ -34,35 +32,6 @@ from app.services.run_execution_coordinator import RunExecutionCoordinator
 class RunExecutionScope:
     coordinator: RunExecutionCoordinator
     driver: DayboardRunExecutionDriver
-
-
-def build_dayboard_agent_factory(
-    settings: Settings,
-    session: AsyncSession,
-    *,
-    checkpointer: object | None = None,
-    session_lock: asyncio.Lock | None = None,
-    clarification_candidates: RunClarificationCandidates | None = None,
-    run_unit_of_work: RunUnitOfWork | None = None,
-) -> DayboardAgentFactory:
-    def create_agent(
-        context: UserContext,
-        run_id: UUID,
-        compaction_hooks: Sequence[CompactionHook],
-    ) -> object:
-        return build_dayboard_agent(
-            settings,
-            session=session,
-            context=context,
-            run_id=run_id,
-            session_lock=session_lock,
-            checkpointer=checkpointer,
-            compaction_hooks=list(compaction_hooks),
-            clarification_candidates=clarification_candidates,
-            run_unit_of_work=run_unit_of_work,
-        )
-
-    return create_agent
 
 
 def build_run_execution_scope(
@@ -80,21 +49,32 @@ def build_run_execution_scope(
     unit_of_work = SqlAlchemyRunUnitOfWork(session)
     coordinator = build_run_coordinator(unit_of_work)
     clarification_candidates = RunClarificationCandidates()
+
+    def create_agent(
+        context: UserContext,
+        run_id: UUID,
+        compaction_hooks: Sequence[CompactionHook],
+    ) -> object:
+        return build_dayboard_agent(
+            resolved_settings,
+            session=session,
+            context=context,
+            run_id=run_id,
+            session_lock=session_lock,
+            checkpointer=checkpointer,
+            compaction_hooks=list(compaction_hooks),
+            clarification_candidates=clarification_candidates,
+            run_unit_of_work=unit_of_work,
+        )
+
     driver = DayboardRunExecutionDriver(
+        agent_factory=create_agent,
         unit_of_work=unit_of_work,
         conversations=coordinator.conversations,
         runs=coordinator.runs,
         budget_guard=budget_guard or ProviderBudgetGuard(resolved_settings),
         provider_usage=provider_usage or SqlAlchemyProviderUsageSettlement(SessionLocal),
         open_event_service=open_runtime_event_service,
-        agent_factory=build_dayboard_agent_factory(
-            resolved_settings,
-            session,
-            checkpointer=checkpointer,
-            session_lock=session_lock,
-            clarification_candidates=clarification_candidates,
-            run_unit_of_work=unit_of_work,
-        ),
         model_name=resolved_settings.agent_model_name,
         stream_bridge=stream_bridge,
         executor_factory=executor_factory,

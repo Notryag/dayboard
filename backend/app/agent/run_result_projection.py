@@ -1,4 +1,4 @@
-"""Project North results into product-neutral Platform execution outcomes."""
+"""Project North results into Dayboard Run outcomes."""
 
 from __future__ import annotations
 
@@ -63,12 +63,12 @@ def project_run_result(
 def project_run_failure(
     exc: Exception,
     *,
-    presentation_parts: list[dict[str, Any]],
+    presentation_parts: list[dict[str, Any]] | None = None,
 ) -> RunExecutionFailure:
     return RunExecutionFailure(
         error_type=type(exc).__name__,
         error_message=safe_error_message(exc),
-        presentation=build_dayboard_presentation(presentation_parts),
+        presentation=build_dayboard_presentation(presentation_parts or []),
     )
 
 

@@ -19,7 +19,6 @@ from app.models.runs import AgentRunRow, IdempotencyKeyRow
 from app.repositories.run_repository import AgentRunEventRepository, PostgresIdempotencyStore
 from app.services.clarification_service import ClarificationService
 from app.dependencies.commands import build_command_service
-from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 
 
 async def _create_run(
@@ -130,8 +129,7 @@ async def test_stale_running_runs_are_recovered_to_failed(
     )
     await db_session.commit()
 
-    recovered = await recover_stale_running_runs(
-        service,
+    recovered = await service.recover_stale_running(
         conversations=build_conversation_service(db_session),
         updated_before=datetime.now(UTC) - timedelta(minutes=10),
         timezone="Asia/Shanghai",
@@ -163,8 +161,7 @@ async def test_stale_queued_runs_are_recovered_without_touching_recent_runs(
     )
     await db_session.commit()
 
-    recovered = await recover_stale_queued_runs(
-        service,
+    recovered = await service.recover_stale_queued(
         created_before=datetime.now(UTC) - timedelta(minutes=30),
         timezone="Asia/Shanghai",
         locale="zh-CN",
@@ -349,7 +346,7 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
 ) -> None:
     conversations = build_conversation_service(db_session)
     runs = build_run_service(db_session)
-    submissions = build_command_service(db_session).submissions
+    commands = build_command_service(db_session)
     thread = await conversations.create_thread(user_context, title="同一会话")
     source = await runs.create_run(
         user_context,
@@ -377,7 +374,7 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
     await db_session.commit()
 
     with pytest.raises(ActiveThreadRunError):
-        await submissions.submit(
+        await commands.submit(
             user_context,
             input_message="第二条命令",
             thread_id=thread.id,
@@ -400,7 +397,7 @@ async def test_failed_command_submission_rolls_back_its_idempotency_claim(
 
     assert await runs.mark_cancelled(user_context, active)
     await db_session.commit()
-    retried = await submissions.submit(
+    retried = await commands.submit(
         user_context,
         input_message="第二条命令",
         thread_id=thread.id,

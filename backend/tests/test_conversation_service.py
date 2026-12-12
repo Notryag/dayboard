@@ -162,8 +162,7 @@ class MemoryRunEventStore:
         context: UserContext,
         run_id: UUID,
     ) -> AgentRunEvent | None:
-        del context, run_id
-        return None
+        return await self.get_message_for_run(context, run_id, ConversationRole.user)
 
     async def list_messages_for_thread(
         self,

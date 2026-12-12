@@ -48,28 +48,26 @@ class MemoryRunStore:
         status: AgentRunStatus,
         error: str | None = None,
         message_count: int | None = None,
-        first_human_message: str | None = None,
         last_ai_message: str | None = None,
-    ) -> AgentRun | None:
+    ) -> bool:
         run = self.records.get(run_id)
         if (
             run is None
             or run.user_id != context.user_id
             or run.status not in from_statuses
         ):
-            return None
+            return False
         updated = run.model_copy(
             update={
                 "status": status,
                 "error": error or run.error,
                 "message_count": message_count if message_count is not None else run.message_count,
-                "first_human_message": first_human_message or run.first_human_message,
                 "last_ai_message": last_ai_message or run.last_ai_message,
                 "updated_at": datetime.now(UTC),
             }
         )
         self.records[run_id] = updated
-        return updated
+        return True
 
     async def get(self, context: UserContext, run_id: UUID) -> AgentRun | None:
         run = self.records.get(run_id)
@@ -83,9 +81,6 @@ class MemoryRunStore:
         run_id: UUID,
     ) -> AgentRun | None:
         return await self.get(context, run_id)
-
-    async def get_for_worker(self, run_id: UUID) -> AgentRun | None:
-        return self.records.get(run_id)
 
     async def get_active_for_thread(
         self,
@@ -102,20 +97,6 @@ class MemoryRunStore:
             ),
             None,
         )
-
-    async def list_stale_running(self, *, updated_before: datetime) -> list[AgentRun]:
-        return [
-            run
-            for run in self.records.values()
-            if run.status == AgentRunStatus.running and run.updated_at < updated_before
-        ]
-
-    async def list_stale_queued(self, *, created_before: datetime) -> list[AgentRun]:
-        return [
-            run
-            for run in self.records.values()
-            if run.status == AgentRunStatus.queued and run.created_at < created_before
-        ]
 
 
 class MemoryRunEventStore:

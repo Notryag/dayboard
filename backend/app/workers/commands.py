@@ -16,9 +16,7 @@ from app.db.session import SessionLocal
 from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
 from app.dependencies.reminders import build_reminder_service
 from app.dependencies.runs import build_run_execution_scope
-from app.domain.identity import UserContext
 from app.repositories.run_repository import PostgresIdempotencyStore
-from app.services.run_recovery import recover_stale_queued_runs, recover_stale_running_runs
 
 logger = structlog.get_logger(__name__)
 
@@ -37,15 +35,12 @@ async def execute_command_run(
                 key_prefix="dayboard:run-stream",
             ),
         )
-        run = await scope.coordinator.runs.get_run_for_worker(resolved_run_id)
-        if run is None:
-            raise LookupError(f"Run {resolved_run_id} not found")
-        context = UserContext(
-            user_id=run.user_id,
+        await scope.coordinator.execute_for_worker(
+            resolved_run_id,
+            scope.driver,
             timezone=settings.default_timezone,
             locale=settings.default_locale,
         )
-        await scope.coordinator.execute(context, resolved_run_id, scope.driver)
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -73,15 +68,13 @@ async def recover_stale_command_runs(ctx: dict[str, Any]) -> None:
     queued_cutoff = now - timedelta(seconds=settings.queued_run_timeout_seconds)
     async with SessionLocal.begin() as session:
         service = build_run_service(session)
-        recovered_running = await recover_stale_running_runs(
-            service,
+        recovered_running = await service.recover_stale_running(
             conversations=build_conversation_service(session),
             updated_before=running_cutoff,
             timezone=settings.default_timezone,
             locale=settings.default_locale,
         )
-        recovered_queued = await recover_stale_queued_runs(
-            service,
+        recovered_queued = await service.recover_stale_queued(
             created_before=queued_cutoff,
             timezone=settings.default_timezone,
             locale=settings.default_locale,

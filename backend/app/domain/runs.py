@@ -20,6 +20,16 @@ class AgentRunStatus(StrEnum):
     cancelled = "cancelled"
 
 
+TERMINAL_RUN_STATUSES = frozenset(
+    {
+        AgentRunStatus.completed,
+        AgentRunStatus.failed,
+        AgentRunStatus.cancelled,
+        AgentRunStatus.needs_clarification,
+    }
+)
+
+
 class AgentRunEventCategory(StrEnum):
     lifecycle = "lifecycle"
     trace = "trace"

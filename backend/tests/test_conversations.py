@@ -95,14 +95,18 @@ async def test_two_runs_persist_complete_thread_history(
     service = build_command_service(db_session)
     first_request = CommandRequest(message="明天八点开会")
     first = await service.create_or_get_command_run(user_context, first_request)
-    await scope.coordinator.execute(user_context, first.run_id, scope.driver)
+    await scope.coordinator.execute_for_worker(
+        first.run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
     second_request = CommandRequest(message="改到后天")
     second = await service.create_or_get_command_run(
         user_context,
         second_request,
         thread_id=first.thread_id,
     )
-    await scope.coordinator.execute(user_context, second.run_id, scope.driver)
+    await scope.coordinator.execute_for_worker(
+        second.run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     messages = await build_conversation_service(db_session).list_messages(
         user_context, first.thread_id
@@ -155,7 +159,9 @@ async def test_tool_message_part_is_persisted_with_final_assistant_message(
     service = build_command_service(db_session)
     request = CommandRequest(message="提醒我提交周报")
     created = await service.create_or_get_command_run(user_context, request)
-    await scope.coordinator.execute(user_context, created.run_id, scope.driver)
+    await scope.coordinator.execute_for_worker(
+        created.run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     messages = await build_conversation_service(db_session).list_messages(
         user_context, created.thread_id
@@ -220,7 +226,9 @@ async def test_artifact_projection_waits_for_shared_session_transaction(
         CommandRequest(message="创建并行事务保护任务"),
     )
 
-    await scope.coordinator.execute(user_context, created.run_id, scope.driver)
+    await scope.coordinator.execute_for_worker(
+        created.run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     messages = await build_conversation_service(db_session).list_messages(
         user_context, created.thread_id
@@ -284,7 +292,9 @@ async def test_cancelled_run_rejects_late_tool_message_and_failed_event(
     created = await service.create_or_get_command_run(user_context, request)
 
     with pytest.raises(asyncio.CancelledError):
-        await scope.coordinator.execute(user_context, created.run_id, scope.driver)
+        await scope.coordinator.execute_for_worker(
+            created.run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+        )
 
     messages = await build_conversation_service(db_session).list_messages(
         user_context, created.thread_id
@@ -320,7 +330,9 @@ async def test_clarification_outcome_is_persisted_before_terminal_stream(
         CommandRequest(message="明天开会"),
     )
 
-    await scope.coordinator.execute(user_context, created.run_id, scope.driver)
+    await scope.coordinator.execute_for_worker(
+        created.run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     runs = build_run_service(db_session)
     conversations = build_conversation_service(db_session)

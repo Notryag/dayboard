@@ -1,4 +1,4 @@
-"""Typed Dayboard payloads carried by Platform presentation envelopes."""
+"""Typed presentation payloads for Dayboard conversation messages."""
 
 from __future__ import annotations
 

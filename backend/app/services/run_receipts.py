@@ -34,11 +34,10 @@ async def load_run_receipts(
     run_id: UUID,
 ) -> list[ScheduleReceipt]:
     receipts = []
-    for event in await events.list_for_run(context, run_id):
+    for event in await events.list_for_run(context, run_id, event_type=RECEIPT_EVENT):
         extension = event.extension
         if (
-            event.event_type == RECEIPT_EVENT
-            and extension is not None
+            extension is not None
             and extension.kind == RECEIPT_KIND
             and extension.schema_version == 1
         ):
@@ -78,15 +77,26 @@ async def save_run_receipt(
         events=unit_of_work.events,
         states=unit_of_work.states,
     )
+    await update_receipt_message(conversations, context, run, [receipt], content="")
+
+
+async def update_receipt_message(
+    conversations: ConversationService,
+    context: UserContext,
+    run: AgentRun,
+    receipts: list[ScheduleReceipt],
+    *,
+    content: str,
+) -> None:
     existing = await conversations.get_assistant_message_for_run(context, run.id)
     parts = merge_receipt_parts(
         dayboard_presentation_parts(existing.presentation if existing else None),
-        [receipt],
+        receipts,
     )
     await conversations.upsert_assistant_message(
         context,
         thread_id=run.thread_id,
         run_id=run.id,
-        content="",
+        content=content,
         presentation=build_dayboard_presentation(parts),
     )

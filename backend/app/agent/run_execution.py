@@ -1,11 +1,11 @@
-"""Dayboard adapter from Platform Run execution to the North runtime."""
+"""Execute Dayboard Runs with the North runtime."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from typing import Any, Protocol
+from typing import Any
 from uuid import UUID
 
 from langchain_core.messages import HumanMessage
@@ -57,20 +57,12 @@ USER_VISIBLE_RUNTIME_EVENTS = frozenset(
 )
 
 
-class DayboardAgentFactory(Protocol):
-    def __call__(
-        self,
-        context: UserContext,
-        run_id: UUID,
-        compaction_hooks: Sequence[CompactionHook],
-    ) -> object: ...
-
-
+DayboardAgentFactory = Callable[[UserContext, UUID, Sequence[CompactionHook]], object]
 RunExecutorFactory = Callable[[StreamBridge, RunManager], RunExecutor]
 
 
 class DayboardRunExecutionDriver:
-    """Execute one persisted Dayboard Run while Platform owns its lifecycle."""
+    """Drive one Run and report its outcome to the lifecycle coordinator."""
 
     def __init__(
         self,
@@ -167,7 +159,6 @@ class DayboardRunExecutionDriver:
                 try:
                     latest = await self.runs.get_run_for_update(context, run.id)
                     if latest is None or latest.status != AgentRunStatus.running:
-                        await self.unit_of_work.rollback()
                         raise asyncio.CancelledError()
                     await self.conversations.upsert_assistant_message(
                         context,

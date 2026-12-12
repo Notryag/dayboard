@@ -14,7 +14,13 @@ from app.domain.errors import ActiveThreadRunError, ConversationNotFoundError
 from app.domain.events import EventExtensionEnvelope
 from app.domain.idempotency import IdempotencyClaim, IdempotencyRecord
 from app.domain.identity import UserContext
-from app.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
+from app.domain.runs import (
+    TERMINAL_RUN_STATUSES,
+    AgentRun,
+    AgentRunEvent,
+    AgentRunEventCategory,
+    AgentRunStatus,
+)
 from app.models.conversations import ConversationThreadRow
 from app.models.runs import AgentRunEventRow, AgentRunRow, IdempotencyKeyRow
 
@@ -129,27 +135,19 @@ class AgentRunRepository:
         status: AgentRunStatus,
         error: str | None = None,
         message_count: int | None = None,
-        first_human_message: str | None = None,
         last_ai_message: str | None = None,
-    ) -> AgentRun | None:
+    ) -> bool:
         values: dict[str, Any] = {"status": status.value}
         if error is not None:
             values["error"] = error
         if message_count is not None:
             values["message_count"] = message_count
-        if first_human_message is not None:
-            values["first_human_message"] = first_human_message
         if last_ai_message is not None:
             values["last_ai_message"] = last_ai_message
         now = datetime.now(UTC)
         if status == AgentRunStatus.running:
             values["started_at"] = now
-        elif status in {
-            AgentRunStatus.completed,
-            AgentRunStatus.needs_clarification,
-            AgentRunStatus.failed,
-            AgentRunStatus.cancelled,
-        }:
+        elif status in TERMINAL_RUN_STATUSES:
             values["completed_at"] = now
         result = await self.session.execute(
             update(AgentRunRow)
@@ -162,12 +160,7 @@ class AgentRunRepository:
             .values(**values)
             .execution_options(synchronize_session="fetch")
         )
-        if cast(CursorResult[Any], result).rowcount != 1:
-            return None
-        row = await self.get(context, run_id)
-        if row is None:
-            raise RuntimeError("Transitioned Run could not be reloaded")
-        return row
+        return cast(CursorResult[Any], result).rowcount == 1
 
     async def get(self, context: UserContext, run_id: UUID) -> AgentRun | None:
         row = await self.session.scalar(
@@ -199,7 +192,7 @@ class AgentRunRepository:
         return agent_run_from_row(row) if row else None
 
     async def get_for_worker(self, run_id: UUID) -> AgentRun | None:
-        """Load persisted execution ownership before a worker creates UserContext."""
+        """Load the Run and its owner for a trusted queue job."""
         row = await self.session.scalar(
             select(AgentRunRow)
             .where(
@@ -242,13 +235,17 @@ class AgentRunRepository:
         run = row[1]
         return agent_run_from_row(run) if run is not None else None
 
-    async def list_stale_running(self, *, updated_before: datetime) -> list[AgentRun]:
+    async def lock_stale_running(self, *, updated_before: datetime) -> list[AgentRun]:
         result = await self.session.scalars(
-            select(AgentRunRow).where(
+            select(AgentRunRow)
+            .where(
                 AgentRunRow.status == AgentRunStatus.running.value,
                 AgentRunRow.updated_at < updated_before,
                 AgentRunRow.deleted_at.is_(None),
             )
+            .order_by(AgentRunRow.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return [agent_run_from_row(row) for row in result]
 
@@ -365,7 +362,7 @@ class AgentRunEventRepository:
         extension: EventExtensionEnvelope | None = None,
     ) -> AgentRunEvent:
         event_type = _message_event_type(role)
-        existing = await self._get_message_row(context, run_id, event_type)
+        existing = await self._get_event_row(context, run_id, event_type)
         if existing is not None:
             if role == ConversationRole.assistant:
                 if content:
@@ -412,16 +409,16 @@ class AgentRunEventRepository:
         run_id: UUID,
         *,
         after_seq: int = 0,
+        event_type: str | None = None,
     ) -> list[AgentRunEvent]:
-        result = await self.session.scalars(
-            select(AgentRunEventRow)
-            .where(
-                AgentRunEventRow.user_id == context.user_id,
-                AgentRunEventRow.run_id == run_id,
-                AgentRunEventRow.seq > after_seq,
-            )
-            .order_by(AgentRunEventRow.seq.asc())
+        statement = select(AgentRunEventRow).where(
+            AgentRunEventRow.user_id == context.user_id,
+            AgentRunEventRow.run_id == run_id,
+            AgentRunEventRow.seq > after_seq,
         )
+        if event_type is not None:
+            statement = statement.where(AgentRunEventRow.event_type == event_type)
+        result = await self.session.scalars(statement.order_by(AgentRunEventRow.seq))
         return [agent_run_event_from_row(row) for row in result]
 
     async def get_message_for_run(
@@ -430,7 +427,7 @@ class AgentRunEventRepository:
         run_id: UUID,
         role: ConversationRole,
     ) -> AgentRunEvent | None:
-        row = await self._get_message_row(context, run_id, _message_event_type(role))
+        row = await self._get_event_row(context, run_id, _message_event_type(role))
         return agent_run_event_from_row(row) if row is not None else None
 
     async def get_execution_input_for_run(
@@ -438,7 +435,17 @@ class AgentRunEventRepository:
         context: UserContext,
         run_id: UUID,
     ) -> AgentRunEvent | None:
-        row = await self._get_event_row(context, run_id, "agent.input")
+        # Clarifications carry trusted model input separately from the displayed choice.
+        row = await self.session.scalar(
+            select(AgentRunEventRow)
+            .where(
+                AgentRunEventRow.user_id == context.user_id,
+                AgentRunEventRow.run_id == run_id,
+                AgentRunEventRow.event_type.in_(("agent.input", "message.human")),
+            )
+            .order_by((AgentRunEventRow.event_type == "agent.input").desc())
+            .limit(1)
+        )
         return agent_run_event_from_row(row) if row is not None else None
 
     async def list_messages_for_thread(
@@ -524,14 +531,6 @@ class AgentRunEventRepository:
         )
         assert result is not None
         return int(result)
-
-    async def _get_message_row(
-        self,
-        context: UserContext,
-        run_id: UUID,
-        event_type: str,
-    ) -> AgentRunEventRow | None:
-        return await self._get_event_row(context, run_id, event_type)
 
     async def _get_event_row(
         self,

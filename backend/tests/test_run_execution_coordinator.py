@@ -30,6 +30,9 @@ class MemoryRunStore:
     def __init__(self, run: AgentRun) -> None:
         self.record = run
 
+    async def get_for_worker(self, run_id: UUID) -> AgentRun | None:
+        return self.record if self.record.id == run_id else None
+
     async def get(self, context: UserContext, run_id: UUID) -> AgentRun | None:
         if (
             run_id != self.record.id
@@ -54,23 +57,17 @@ class MemoryRunStore:
         status: AgentRunStatus,
         error: str | None = None,
         message_count: int | None = None,
-        first_human_message: str | None = None,
         last_ai_message: str | None = None,
-    ) -> AgentRun | None:
+    ) -> bool:
         current = await self.get(context, run_id)
         if current is None or current.status not in from_statuses:
-            return None
+            return False
         self.record = current.model_copy(
             update={
                 "status": status,
                 "error": error if error is not None else current.error,
                 "message_count": (
                     message_count if message_count is not None else current.message_count
-                ),
-                "first_human_message": (
-                    first_human_message
-                    if first_human_message is not None
-                    else current.first_human_message
                 ),
                 "last_ai_message": (
                     last_ai_message
@@ -80,7 +77,7 @@ class MemoryRunStore:
                 "updated_at": datetime.now(UTC),
             }
         )
-        return self.record
+        return True
 
 
 class MemoryRunEventStore:
@@ -171,8 +168,7 @@ class MemoryRunEventStore:
         context: UserContext,
         run_id: UUID,
     ) -> AgentRunEvent | None:
-        del context, run_id
-        return None
+        return await self.get_message_for_run(context, run_id, ConversationRole.user)
 
     async def list_messages_for_thread(
         self,
@@ -373,10 +369,11 @@ def test_completed_run_and_assistant_message_share_terminal_commit() -> None:
             )
 
         driver = CallbackDriver(complete)
-        await build_run_coordinator(unit_of_work).execute(
-            context,
+        await build_run_coordinator(unit_of_work).execute_for_worker(
             unit_of_work.runs.record.id,
             driver,
+            timezone=context.timezone,
+            locale=context.locale,
         )
 
         assert driver.seen_run is not None
@@ -426,10 +423,11 @@ def test_interaction_outcome_persists_versioned_platform_event() -> None:
                 )
             )
 
-        await build_run_coordinator(unit_of_work).execute(
-            context,
+        await build_run_coordinator(unit_of_work).execute_for_worker(
             unit_of_work.runs.record.id,
             CallbackDriver(request_interaction),
+            timezone=context.timezone,
+            locale=context.locale,
         )
 
         assert unit_of_work.runs.record.status == AgentRunStatus.needs_clarification
@@ -465,10 +463,11 @@ def test_driver_failure_persists_terminal_failure_before_propagating() -> None:
             raise error
 
         with pytest.raises(RuntimeError, match="provider unavailable"):
-            await build_run_coordinator(unit_of_work).execute(
-                context,
+            await build_run_coordinator(unit_of_work).execute_for_worker(
                 unit_of_work.runs.record.id,
                 CallbackDriver(fail),
+                timezone=context.timezone,
+                locale=context.locale,
             )
 
         assert unit_of_work.runs.record.status == AgentRunStatus.failed
@@ -494,10 +493,11 @@ def test_driver_returning_without_terminal_callback_is_failed() -> None:
             del run, on_completed, on_failed
 
         with pytest.raises(RuntimeError, match="without settling"):
-            await build_run_coordinator(unit_of_work).execute(
-                context,
+            await build_run_coordinator(unit_of_work).execute_for_worker(
                 unit_of_work.runs.record.id,
                 CallbackDriver(return_early),
+                timezone=context.timezone,
+                locale=context.locale,
             )
 
         assert unit_of_work.runs.record.status == AgentRunStatus.failed
@@ -531,10 +531,11 @@ def test_terminal_race_does_not_overwrite_cancelled_run() -> None:
             )
 
         with pytest.raises(asyncio.CancelledError):
-            await build_run_coordinator(unit_of_work).execute(
-                context,
+            await build_run_coordinator(unit_of_work).execute_for_worker(
                 unit_of_work.runs.record.id,
                 CallbackDriver(complete_after_cancellation),
+                timezone=context.timezone,
+                locale=context.locale,
             )
 
         assert unit_of_work.runs.record.status == AgentRunStatus.cancelled

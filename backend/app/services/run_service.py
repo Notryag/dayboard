@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
 from app.domain.errors import RunNotFoundError
 from app.domain.events import (
     EventExtensionEnvelope,
@@ -13,6 +12,9 @@ from app.domain.events import (
 )
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRun, AgentRunEvent, AgentRunEventCategory, AgentRunStatus
+from app.repositories.run_repository import AgentRunEventRepository, AgentRunRepository
+from app.services.conversation_service import ConversationService
+from app.services.run_receipts import load_run_receipts, update_receipt_message
 
 
 class AgentRunService:
@@ -53,7 +55,7 @@ class AgentRunService:
             from_statuses={AgentRunStatus.queued},
             status=AgentRunStatus.running,
         )
-        if transitioned is None:
+        if not transitioned:
             return False
         await self.events.append(
             context,
@@ -101,7 +103,7 @@ class AgentRunService:
             message_count=run.message_count + 1,
             last_ai_message=result_message[:2000],
         )
-        if transitioned is None:
+        if not transitioned:
             return False
         await self.events.append(
             context,
@@ -129,7 +131,7 @@ class AgentRunService:
             message_count=run.message_count + 1,
             last_ai_message=question[:2000],
         )
-        if transitioned is None:
+        if not transitioned:
             return False
         await self.events.append(
             context,
@@ -160,7 +162,7 @@ class AgentRunService:
             message_count=run.message_count + 1,
             last_ai_message=error_message[:2000],
         )
-        if transitioned is None:
+        if not transitioned:
             return False
         await self.events.append(
             context,
@@ -188,7 +190,7 @@ class AgentRunService:
             message_count=run.message_count + (1 if event_content else 0),
             last_ai_message=event_content[:2000] if event_content else None,
         )
-        if transitioned is None:
+        if not transitioned:
             return False
         await self.events.append(
             context,
@@ -216,9 +218,6 @@ class AgentRunService:
     ) -> AgentRun | None:
         return await self.runs.get_for_update(context, run_id)
 
-    async def get_run_for_worker(self, run_id: UUID) -> AgentRun | None:
-        return await self.runs.get_for_worker(run_id)
-
     async def get_active_thread_run(
         self,
         context: UserContext,
@@ -235,8 +234,50 @@ class AgentRunService:
     ) -> list[AgentRunEvent]:
         return await self.events.list_for_run(context, run_id, after_seq=after_seq)
 
-    async def list_stale_running(self, *, updated_before: datetime) -> list[AgentRun]:
-        return await self.runs.list_stale_running(updated_before=updated_before)
+    async def recover_stale_running(
+        self,
+        *,
+        updated_before: datetime,
+        timezone: str,
+        locale: str,
+        conversations: ConversationService,
+    ) -> list[UUID]:
+        recovered: list[UUID] = []
+        for run in await self.runs.lock_stale_running(updated_before=updated_before):
+            context = UserContext(user_id=run.user_id, timezone=timezone, locale=locale)
+            receipts = await load_run_receipts(self.events, context, run.id)
+            message = (
+                "执行已中断，部分操作已完成，请查看结果，仅继续未完成的操作，避免重复提交。"
+                if receipts
+                else "执行超时，请重试"
+            )
+            if await self.mark_failed(
+                context,
+                run,
+                error_type="StaleRunRecovered",
+                error_message=message,
+                from_statuses={AgentRunStatus.running},
+            ):
+                await update_receipt_message(conversations, context, run, receipts, content=message)
+                recovered.append(run.id)
+        return recovered
 
-    async def list_stale_queued(self, *, created_before: datetime) -> list[AgentRun]:
-        return await self.runs.list_stale_queued(created_before=created_before)
+    async def recover_stale_queued(
+        self,
+        *,
+        created_before: datetime,
+        timezone: str,
+        locale: str,
+    ) -> list[UUID]:
+        recovered: list[UUID] = []
+        for run in await self.runs.list_stale_queued(created_before=created_before):
+            context = UserContext(user_id=run.user_id, timezone=timezone, locale=locale)
+            if await self.mark_failed(
+                context,
+                run,
+                error_type="QueueWaitTimeout",
+                error_message="排队超时，请重试",
+                from_statuses={AgentRunStatus.queued},
+            ):
+                recovered.append(run.id)
+        return recovered

@@ -12,9 +12,8 @@ from app.dependencies.conversation_and_runs import build_conversation_service, b
 from app.models.runs import AgentRunEventRow, AgentRunRow
 from app.models.scheduling import TaskItemRow
 from app.repositories.run_repository import AgentRunEventRepository
-from app.dependencies.commands import build_submission_service
+from app.dependencies.commands import build_command_service
 from app.services.run_receipts import RECEIPT_EVENT, load_run_receipts
-from app.services.run_recovery import recover_stale_running_runs
 
 
 async def running_tools(session, context):
@@ -129,10 +128,12 @@ async def test_model_failure_retains_committed_card_without_a_stream_event(
         ),
         executor_factory=fake_executor_factory(fail_after_write),
     )
-    submissions = build_submission_service(scope.coordinator)
-    created = await submissions.submit(user_context, input_message="创建两个任务")
+    commands = build_command_service(db_session)
+    created = await commands.submit(user_context, input_message="创建两个任务")
     with pytest.raises(RuntimeError, match="model disconnected"):
-        await scope.coordinator.execute(user_context, created.run_id, scope.driver)
+        await scope.coordinator.execute_for_worker(
+            created.run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+        )
     message = await scope.coordinator.conversations.get_assistant_message_for_run(
         user_context, created.run_id
     )
@@ -170,9 +171,9 @@ async def test_recovery_rebuilds_cards_from_receipts_without_stream_projection(
         locale="zh-CN",
         conversations=conversations,
     )
-    assert await recover_stale_running_runs(runs, **kwargs) == [run.id]
+    assert await runs.recover_stale_running(**kwargs) == [run.id]
     await db_session.commit()
-    assert await recover_stale_running_runs(runs, **kwargs) == []
+    assert await runs.recover_stale_running(**kwargs) == []
     message = await conversations.get_assistant_message_for_run(user_context, run.id)
     assert "部分操作已完成" in message.content
     assert "避免重复提交" in message.content

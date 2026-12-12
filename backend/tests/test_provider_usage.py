@@ -121,8 +121,11 @@ async def test_command_service_records_provider_usage(
     service = build_command_service(db_session)
 
     request = CommandRequest(message="安排会议")
-    run_id = await service.create_command_run(user_context, request)
-    await scope.coordinator.execute(user_context, run_id, scope.driver)
+    creation = await service.create_or_get_command_run(user_context, request)
+    run_id = creation.run_id
+    await scope.coordinator.execute_for_worker(
+        run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
     records = await ProviderUsageRepository(db_session).list_for_run(
         user_context,
         run_id,
@@ -167,8 +170,11 @@ async def test_runtime_events_are_serialized_with_independent_sessions(
     scope = _run_scope(db_session, fake_invoker)
     service = build_command_service(db_session)
     request = CommandRequest(message="创建两个任务")
-    run_id = await service.create_command_run(user_context, request)
-    await scope.coordinator.execute(user_context, run_id, scope.driver)
+    creation = await service.create_or_get_command_run(user_context, request)
+    run_id = creation.run_id
+    await scope.coordinator.execute_for_worker(
+        run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     from app.dependencies.conversation_and_runs import build_run_service
 
@@ -224,8 +230,11 @@ async def test_model_lifecycle_is_audited_without_user_stream_publication(
     scope = _run_scope(db_session, fake_invoker, stream_bridge=bridge)
     service = build_command_service(db_session)
     request = CommandRequest(message="安排会议")
-    run_id = await service.create_command_run(user_context, request)
-    await scope.coordinator.execute(user_context, run_id, scope.driver)
+    creation = await service.create_or_get_command_run(user_context, request)
+    run_id = creation.run_id
+    await scope.coordinator.execute_for_worker(
+        run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     from app.dependencies.conversation_and_runs import build_run_service
 
@@ -257,8 +266,11 @@ async def test_command_service_does_not_invent_missing_provider_usage(
     service = build_command_service(db_session)
 
     request = CommandRequest(message="安排会议")
-    run_id = await service.create_command_run(user_context, request)
-    await scope.coordinator.execute(user_context, run_id, scope.driver)
+    creation = await service.create_or_get_command_run(user_context, request)
+    run_id = creation.run_id
+    await scope.coordinator.execute_for_worker(
+        run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     assert await ProviderUsageRepository(db_session).list_for_run(user_context, run_id) == []
 
@@ -285,10 +297,13 @@ async def test_command_service_settles_usage_when_invocation_does_not_return(
     scope = _run_scope(db_session, fake_invoker)
     service = build_command_service(db_session)
     request = CommandRequest(message="安排会议")
-    run_id = await service.create_command_run(user_context, request)
+    creation = await service.create_or_get_command_run(user_context, request)
+    run_id = creation.run_id
 
     with pytest.raises(type(error)):
-        await scope.coordinator.execute(user_context, run_id, scope.driver)
+        await scope.coordinator.execute_for_worker(
+            run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+        )
 
     records = await ProviderUsageRepository(db_session).list_for_run(user_context, run_id)
     assert len(records) == 1
@@ -300,10 +315,11 @@ async def test_provider_usage_settlement_is_idempotent(
     user_context: UserContext,
 ) -> None:
     repository = ProviderUsageRepository(db_session)
-    run_id = await build_command_service(db_session).create_command_run(
+    creation = await build_command_service(db_session).create_or_get_command_run(
         user_context,
         CommandRequest(message="安排会议"),
     )
+    run_id = creation.run_id
     first = await repository.settle(user_context, _aggregate(run_id))
     repeated = await repository.settle(
         user_context,
@@ -322,10 +338,11 @@ async def test_provider_usage_is_owner_scoped_within_a_user(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    run_id = await build_command_service(db_session).create_command_run(
+    creation = await build_command_service(db_session).create_or_get_command_run(
         user_context,
         CommandRequest(message="安排会议"),
     )
+    run_id = creation.run_id
     other_context = UserContext(
         user_id=uuid4(),
         timezone=user_context.timezone,
@@ -351,10 +368,11 @@ async def test_provider_usage_settlement_is_concurrent_and_immutable(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    run_id = await build_command_service(db_session).create_command_run(
+    creation = await build_command_service(db_session).create_or_get_command_run(
         user_context,
         CommandRequest(message="安排会议"),
     )
+    run_id = creation.run_id
     start = asyncio.Event()
     ready_count = 0
 
@@ -417,12 +435,15 @@ async def test_usage_failure_does_not_replace_completed_run(
         provider_usage=FailingProviderUsage(),
     )
     service = build_command_service(db_session)
-    run_id = await service.create_command_run(
+    creation = await service.create_or_get_command_run(
         user_context,
         CommandRequest(message="安排会议"),
     )
+    run_id = creation.run_id
 
-    await scope.coordinator.execute(user_context, run_id, scope.driver)
+    await scope.coordinator.execute_for_worker(
+        run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     run = await build_run_service(db_session).get_run(user_context, run_id)
     assert run is not None and run.status == AgentRunStatus.completed
@@ -457,13 +478,16 @@ async def test_usage_failure_does_not_replace_provider_exception(
         provider_usage=FailingProviderUsage(),
     )
     service = build_command_service(db_session)
-    run_id = await service.create_command_run(
+    creation = await service.create_or_get_command_run(
         user_context,
         CommandRequest(message="安排会议"),
     )
+    run_id = creation.run_id
 
     with pytest.raises(ValueError, match="provider failed"):
-        await scope.coordinator.execute(user_context, run_id, scope.driver)
+        await scope.coordinator.execute_for_worker(
+            run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+        )
 
     run = await build_run_service(db_session).get_run(user_context, run_id)
     assert run is not None and run.status == AgentRunStatus.failed
@@ -507,12 +531,15 @@ async def test_budget_reconciliation_failure_does_not_replace_completed_run(
         executor_factory=fake_executor_factory(fake_invoker),
     )
     service = build_command_service(db_session)
-    run_id = await service.create_command_run(
+    creation = await service.create_or_get_command_run(
         user_context,
         CommandRequest(message="安排会议"),
     )
+    run_id = creation.run_id
 
-    await scope.coordinator.execute(user_context, run_id, scope.driver)
+    await scope.coordinator.execute_for_worker(
+        run_id, scope.driver, timezone=user_context.timezone, locale=user_context.locale
+    )
 
     run = await build_run_service(db_session).get_run(user_context, run_id)
     records = await ProviderUsageRepository(db_session).list_for_run(user_context, run_id)

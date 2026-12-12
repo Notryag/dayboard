@@ -158,7 +158,7 @@ HTTP 功能沿 `api` → `services` → `repositories` 调用。Router 负责解
 
 可信 `UserContext` 从普通 Bearer 会话或专用 Eval Bearer identity 解析。Eval authentication 会在每次请求中重新验证 active database user；不会接受调用方提供的 identity fields。User ID、timezone、thread、Run、operation keys 和 permissions 由 runtime 注入，永远不会暴露为模型提供的 tool arguments。Repository queries 按 user ID 限定业务数据范围。
 
-Dayboard 的组合根为会话、Run 和幂等服务注入各自使用的 store。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 提交同一事务中的写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`app.dependencies.commands` 组装命令服务，`app.dependencies.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
+普通命令和澄清回复由 `CommandService` 校验幂等键并提交，只有新建的 Run 在提交成功后入队。命令提交与 Run 生命周期协调器通过 `RunUnitOfWork` 管理跨仓储写入。每个持久化运行时事件使用独立的 `SessionLocal.begin()` 事务，提交成功后才发布可见事件。`app.dependencies.commands` 组装命令服务，`app.dependencies.runs` 为每个 Run 组装 North driver、stream bridge、可信 Agent factory、用量结算接口和预算控制。应用层负责分页、状态转换和生命周期事件策略。数据库适配器负责 SQLAlchemy rows、约束转换和用户范围查询。Clarification service 负责候选项校验、本地时间转换、公开状态过滤和选项文本。
 
 日历和任务的查询由 `SchedulingService` 校验查询范围并分页。调度写入和 Reminder Outbox 共用一个事务，HTTP 请求的写依赖统一提交。Agent 工具在业务数据、回执和展示卡片全部写入后提交，失败时回滚整个事务。SQLAlchemy row mapping 位于 `app.repositories`。
 

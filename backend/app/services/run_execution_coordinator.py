@@ -23,19 +23,11 @@ from app.domain.execution import (
     RunExecutionOutcomeKind,
 )
 from app.domain.identity import UserContext
-from app.domain.runs import AgentRun, AgentRunStatus
+from app.domain.runs import TERMINAL_RUN_STATUSES, AgentRun, AgentRunStatus
 from app.contracts.execution_ports import RunExecutionDriver
 from app.contracts.run_unit_of_work import RunUnitOfWork
 
 
-TERMINAL_RUN_STATUSES = frozenset(
-    {
-        AgentRunStatus.completed,
-        AgentRunStatus.failed,
-        AgentRunStatus.cancelled,
-        AgentRunStatus.needs_clarification,
-    }
-)
 logger = structlog.get_logger(__name__)
 
 
@@ -104,19 +96,23 @@ class RunExecutionCoordinator:
             pass
         return await self.runs.require_run(context, run_id)
 
-    async def execute(
+    async def execute_for_worker(
         self,
-        context: UserContext,
         run_id: UUID,
         driver: RunExecutionDriver,
+        *,
+        timezone: str,
+        locale: str,
     ) -> None:
+        """Restore the owner from the persisted Run before any user-scoped work."""
         try:
-            run = await self.runs.get_run(context, run_id)
+            run = await self.unit_of_work.runs.get_for_worker(run_id)
             if run is None:
                 raise LookupError(f"Run {run_id} not found")
             if run.status in TERMINAL_RUN_STATUSES:
                 await self.unit_of_work.rollback()
                 return
+            context = UserContext(user_id=run.user_id, timezone=timezone, locale=locale)
             if run.status == AgentRunStatus.queued:
                 if not await self.runs.mark_running(context, run):
                     await self.unit_of_work.rollback()
@@ -214,7 +210,6 @@ class RunExecutionCoordinator:
         try:
             run = await self.runs.get_run_for_update(context, run_id)
             if run is None or run.status != AgentRunStatus.running:
-                await self.unit_of_work.rollback()
                 raise asyncio.CancelledError()
 
             if outcome.kind == RunExecutionOutcomeKind.needs_interaction:
@@ -243,7 +238,6 @@ class RunExecutionCoordinator:
                 await self.conversations.clear_interaction(context, run.thread_id)
 
             if not transitioned:
-                await self.unit_of_work.rollback()
                 raise asyncio.CancelledError()
             await self.conversations.upsert_assistant_message(
                 context,

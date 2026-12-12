@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+from app.domain.runs import AgentRunStatus
+from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.workers.commands import WorkerSettings, execute_command_run
 
 
@@ -25,15 +27,26 @@ async def test_worker_restores_execution_context_from_persisted_run(monkeypatch)
         async def __aexit__(self, exc_type, exc, traceback):
             return False
 
-    class FakeRunService:
-        async def get_run_for_worker(self, requested_run_id):
-            assert requested_run_id == run_id
-            return SimpleNamespace(
-                user_id=user_id,
-            )
+    run = SimpleNamespace(id=run_id, user_id=user_id, status=AgentRunStatus.running)
+    lookup = AsyncMock(return_value=run)
+    coordinator = RunExecutionCoordinator(
+        unit_of_work=SimpleNamespace(
+            runs=SimpleNamespace(get_for_worker=lookup), rollback=AsyncMock()
+        ),
+        runs=SimpleNamespace(),
+        conversations=SimpleNamespace(get_execution_input_for_run=AsyncMock(return_value="hello")),
+    )
+    coordinator.fail = AsyncMock(return_value=True)
 
-    coordinator = SimpleNamespace(runs=FakeRunService(), execute=AsyncMock())
-    scope = SimpleNamespace(coordinator=coordinator, driver=object())
+    async def execute(context, loaded_run, message, *, on_completed, on_failed):
+        assert context.user_id == user_id
+        assert loaded_run is run
+        assert message == "hello"
+        await on_failed(failure)
+
+    failure = object()
+    driver = SimpleNamespace(execute=AsyncMock(side_effect=execute))
+    scope = SimpleNamespace(coordinator=coordinator, driver=driver)
 
     monkeypatch.setattr(
         "app.workers.commands.SessionLocal",
@@ -51,10 +64,8 @@ async def test_worker_restores_execution_context_from_persisted_run(monkeypatch)
         str(run_id),
     )
 
-    coordinator.execute.assert_awaited_once()
-    context, executed_run_id, driver = coordinator.execute.await_args.args
-    assert context.user_id == user_id
-    assert executed_run_id == run_id
-    assert driver is scope.driver
+    lookup.assert_awaited_once_with(run_id)
+    driver.execute.assert_awaited_once()
+    coordinator.fail.assert_awaited_once_with(driver.execute.await_args.args[0], run_id, failure)
     assert captured["session"] is not None
     assert captured["checkpointer"] == "checkpoint"

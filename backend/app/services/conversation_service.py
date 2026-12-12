@@ -153,24 +153,17 @@ class ConversationService:
         )
         return _message_from_event(event) if event is not None else None
 
-    async def get_human_message_for_run(
-        self,
-        context: UserContext,
-        run_id: UUID,
-    ) -> ConversationMessage | None:
-        event = await self.events.get_message_for_run(context, run_id, ConversationRole.user)
-        return _message_from_event(event) if event is not None else None
-
     async def get_execution_input_for_run(
         self,
         context: UserContext,
         run_id: UUID,
     ) -> str | None:
         event = await self.events.get_execution_input_for_run(context, run_id)
-        if event is not None:
+        if event is None:
+            return None
+        if event.event_type == "agent.input":
             return event.content
-        message = await self.get_human_message_for_run(context, run_id)
-        return message.content if message is not None else None
+        return _message_from_event(event).content
 
     async def update_summary(
         self,
