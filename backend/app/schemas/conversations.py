@@ -6,7 +6,8 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from app.domain.conversations import ConversationRole
-from app.schemas.scheduling import CalendarEntryView, TaskItemView
+from app.schemas.calendar import CalendarEntryView
+from app.schemas.tasks import TaskItemView
 
 
 class ThreadCreateRequest(BaseModel):

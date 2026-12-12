@@ -8,11 +8,11 @@ from app.agent.tools import build_scheduling_tools
 from app.contracts.conversation_presentations import dayboard_presentation_parts
 from app.db.run_unit_of_work import SqlAlchemyRunUnitOfWork
 from app.db.session import SessionLocal
+from app.dependencies.commands import build_command_service
 from app.dependencies.conversation_and_runs import build_conversation_service, build_run_service
 from app.models.runs import AgentRunEventRow, AgentRunRow
-from app.models.scheduling import TaskItemRow
+from app.models.tasks import TaskItemRow
 from app.repositories.run_repository import AgentRunEventRepository
-from app.dependencies.commands import build_command_service
 from app.services.run_receipts import RECEIPT_EVENT, load_run_receipts
 
 

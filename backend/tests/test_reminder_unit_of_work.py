@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionLocal
 from app.dependencies.reminders import build_reminder_service
-from app.dependencies.scheduling import build_scheduling_service
+from app.dependencies.scheduling import build_calendar_service
 from app.domain.calendar import (
     CalendarEntry,
     CalendarEntryCreate,
@@ -19,13 +19,13 @@ from app.domain.calendar import (
 )
 from app.domain.identity import UserContext
 from app.domain.reminders import ReminderDeliveryStatus, ReminderSourceType
+from app.models.calendar import CalendarEntryRow
 from app.models.reminders import ReminderDeliveryRow
-from app.models.scheduling import CalendarEntryRow
+from app.repositories.calendar_repository import CalendarEntryRepository
 from app.repositories.reminder_repository import (
     ReminderDeliveryRepository,
     ReminderSourceRepository,
 )
-from app.repositories.scheduling_repository import CalendarEntryRepository
 from app.services.reminder_service import ReminderService
 
 
@@ -57,9 +57,9 @@ async def _create_due_reminder(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> CalendarEntry:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(minutes=5)
-    entry = await scheduling.create_calendar_entry(
+    entry = await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="事务边界提醒",

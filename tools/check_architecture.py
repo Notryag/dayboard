@@ -23,7 +23,6 @@ DAYBOARD_OUTER_LAYERS = (
     "app.api",
     "app.dependencies",
     "app.integrations",
-    "app.tools",
     "app.workers",
 )
 APPLICATION_FORBIDDEN_IMPORTS = (

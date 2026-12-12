@@ -7,12 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionLocal
-from app.dependencies.scheduling import build_scheduling_service
+from app.dependencies.scheduling import build_calendar_service
 from app.domain.calendar import CalendarEntryCreate, Reminder
 from app.domain.identity import UserContext
-from app.models.scheduling import CalendarEntryRow
-from app.repositories.scheduling_repository import CalendarEntryRepository, TaskItemRepository
-from app.services.scheduling_service import SchedulingService
+from app.models.calendar import CalendarEntryRow
+from app.repositories.calendar_repository import CalendarEntryRepository
+from app.services.calendar_service import CalendarService
 
 
 class ReminderWriteFailed(RuntimeError):
@@ -25,11 +25,11 @@ class FailingReminderScheduleStore:
         raise ReminderWriteFailed("reminder outbox write failed")
 
 
-async def test_scheduling_service_leaves_commit_to_outer_transaction(
+async def test_calendar_service_leaves_commit_to_outer_transaction(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    service = build_scheduling_service(db_session)
+    service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(days=1)
 
     entry = await service.create_calendar_entry(
@@ -51,9 +51,8 @@ async def test_reminder_failure_rolls_back_schedule_and_outbox_together(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    service = SchedulingService(
+    service = CalendarService(
         calendar_entries=CalendarEntryRepository(db_session),
-        task_items=TaskItemRepository(db_session),
         reminders=FailingReminderScheduleStore(),
     )
 

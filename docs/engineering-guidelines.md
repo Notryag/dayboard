@@ -120,7 +120,6 @@ backend/app/
   contracts/
   agent/
   domain/
-  tools/
   db/
   workers/
   integrations/
@@ -132,11 +131,10 @@ backend/app/
 - `services`：业务用例、查询和编排
 - `repositories`：SQL 查询、持久化操作和 row mapping
 - `contracts`：共享应用契约、运行时接口和展示模型
-- `agent`：`north` 集成、提示词、Agent 构建
+- `agent`：`north` 集成、提示词、Agent 构建和工具适配
 - `domain`：业务模型、策略、校验
-- `tools`：面向 Agent 的轻量适配器
 - `models`：SQLAlchemy ORM 模型
-- `schemas`：HTTP 请求、响应和公开展示结构
+- `schemas`：HTTP 与工具的输入、结果和公开展示结构
 - `core`：应用配置和公共认证原语
 - `dependencies`：HTTP 和 Worker 依赖组装
 - `db`：数据库会话和事务适配器
@@ -147,7 +145,7 @@ backend/app/
 
 ```text
 api/workers --------> services
-agent/tools --------> services + app + domain + North
+agent/tools --------> services + schemas + contracts + domain + North
 services -----------> repositories + contracts + domain
 repositories -------> models + contracts + domain
 db/integrations ----> declared ports + domain

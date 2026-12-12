@@ -7,7 +7,8 @@ from typing import Any, Literal
 from north import RuntimeStreamEvent
 from pydantic import ValidationError
 
-from app.schemas.scheduling import CalendarEntryView, TaskItemView
+from app.schemas.calendar import CalendarEntryView
+from app.schemas.tasks import TaskItemView
 
 ScheduleKind = Literal["calendar", "task"]
 

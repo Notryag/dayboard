@@ -68,6 +68,7 @@ class TestStreamBridge:
 @pytest.fixture
 async def db_session() -> AsyncIterator[AsyncSession]:
     from app.db.session import SessionLocal
+    from app.models.calendar import CalendarEntryRow
     from app.models.conversations import ConversationStateRow, ConversationThreadRow
     from app.models.identity import (
         ExternalIdentityRow,
@@ -84,7 +85,7 @@ async def db_session() -> AsyncIterator[AsyncSession]:
         IdempotencyKeyRow,
         ProviderUsageRecordRow,
     )
-    from app.models.scheduling import CalendarEntryRow, TaskItemRow
+    from app.models.tasks import TaskItemRow
     from app.models.voice import VoiceTranscriptRow
 
     rows_to_clear = (

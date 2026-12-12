@@ -23,7 +23,7 @@ flowchart TD
     ProductRule -->|no| UseCase
     UseCase -->|yes| App[app.services / app contracts]
     UseCase -->|no| AgentRuntime
-    AgentRuntime -->|yes| Agent[app.agent / tools]
+    AgentRuntime -->|yes| Agent[app.agent]
     AgentRuntime -->|no| Persistence
     Persistence -->|yes| DB[app.repositories / db infrastructure]
     Persistence -->|no| Provider
@@ -45,7 +45,7 @@ flowchart TD
 | use case 所需的 provider、执行和事务接口 | `app.contracts` | API schemas |
 | Conversation、Run、Interaction、封装生命周期 | `app.domain`、`app.services` | 调度领域、North |
 | Prompt、模型可见 schema、工具绑定、运行时投影 | `app.agent` | 应用服务、领域实体 |
-| Serialized scheduling tool operation | `app.tools` 和 `app.agent.tools` | North、API routes |
+| Serialized scheduling tool operation | `app.agent.tools`、`CalendarService` 和 `TaskService` | North、API routes |
 | SQL 查询、锁、row mapping | `app.repositories` | services、domain |
 | ORM 模型 | `app.models` | services、domain |
 | 数据库 Session、事务适配器 | `app.db` | services、domain |
@@ -189,7 +189,9 @@ domain
 
 不要用未版本化的 `dict[str, Any]` public protocol 替换其中任何一项。不要让 RuntimeJournal extensions 成为 browser message protocol，也不要通过查询当前 schedule rows 来重建历史 cards。
 
-REST 调度查询与 Agent 工件共用 `schemas/scheduling.py` 的 `CalendarEntryView` / `TaskItemView` 投影。模型可见的本地时间简短回执仍由 Agent 工具单独构造，不使用完整展示对象代替。
+日程接口由 `api/calendar.py` → `CalendarService` → `CalendarEntryRepository` 处理，任务接口由 `api/tasks.py` → `TaskService` → `TaskItemRepository` 处理。
+
+REST 调度查询与 Agent 工件共用 `schemas/calendar.py` 和 `schemas/tasks.py` 中的视图。分页结构和写入版本校验字段保留在 `schemas/scheduling.py`。模型可见的本地时间简短回执仍由 Agent 工具单独构造，不使用完整展示对象代替。
 
 ## 文档维护
 

@@ -8,36 +8,36 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dependencies.scheduling import build_scheduling_service
+from app.dependencies.scheduling import build_calendar_service, build_task_service
 from app.domain.identity import UserContext
-from app.tools import (
-    CalendarEntryChangedError,
+from app.schemas.calendar import (
     CancelCalendarEntryInput,
     CreateCalendarEntryInput,
-    CreateTaskItemInput,
     RescheduleCalendarEntryInput,
     SearchCalendarEntriesInput,
-    SearchTaskItemsInput,
-    TaskItemChangedError,
-    UpdateTaskItemInput,
-    cancel_calendar_entry,
-    create_calendar_entry,
-    create_task_item,
-    reschedule_calendar_entry,
-    search_calendar_entries,
-    search_task_items,
-    update_task_item,
 )
+from app.schemas.tasks import CreateTaskItemInput, SearchTaskItemsInput, UpdateTaskItemInput
+from app.services.calendar_service import CalendarEntryChangedError, CalendarService
+from app.services.task_service import TaskItemChangedError, TaskService
+
+
+@pytest.fixture
+def calendar_service(db_session: AsyncSession) -> CalendarService:
+    return build_calendar_service(db_session)
+
+
+@pytest.fixture
+def task_service(db_session: AsyncSession) -> TaskService:
+    return build_task_service(db_session)
 
 
 @pytest.mark.parametrize("operation", ["cancel", "add_clock"])
 async def test_anytime_mutations_render_date_in_summary(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
     operation: str,
 ) -> None:
-    created = await create_calendar_entry(
-        db_session,
+    created = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="年度体检",
@@ -49,8 +49,7 @@ async def test_anytime_mutations_render_date_in_summary(
     )
     entry = created.calendar_entry
     if operation == "cancel":
-        result = await cancel_calendar_entry(
-            db_session,
+        result = await calendar_service.cancel_calendar_entry_from_agent(
             user_context,
             CancelCalendarEntryInput(
                 calendar_entry_id=entry.id, expected_row_version=entry.row_version
@@ -60,8 +59,7 @@ async def test_anytime_mutations_render_date_in_summary(
         )
         assert result.calendar_entry.cancelled_at is not None
     else:
-        result = await reschedule_calendar_entry(
-            db_session,
+        result = await calendar_service.reschedule_calendar_entry_from_agent(
             user_context,
             RescheduleCalendarEntryInput(
                 calendar_entry_id=entry.id,
@@ -76,11 +74,10 @@ async def test_anytime_mutations_render_date_in_summary(
 
 
 async def test_create_and_list_calendar_entry(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    result = await create_calendar_entry(
-        db_session,
+    result = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="产品复盘",
@@ -90,8 +87,7 @@ async def test_create_and_list_calendar_entry(
         ),
     )
 
-    entries = await search_calendar_entries(
-        db_session,
+    entries = await calendar_service.search_calendar_entries(
         user_context,
         SearchCalendarEntriesInput(
             start_time="2026-07-10T00:00:00+08:00",
@@ -109,11 +105,10 @@ async def test_create_and_list_calendar_entry(
 
 
 async def test_calendar_conflict_detection_warns_but_creates_overlapping_entry(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    first = await create_calendar_entry(
-        db_session,
+    first = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="晨会",
@@ -122,16 +117,14 @@ async def test_calendar_conflict_detection_warns_but_creates_overlapping_entry(
         ),
     )
 
-    overlaps = await search_calendar_entries(
-        db_session,
+    overlaps = await calendar_service.search_calendar_entries(
         user_context,
         SearchCalendarEntriesInput(
             start_time=datetime(2026, 7, 11, 8, 30, tzinfo=ZoneInfo("Asia/Shanghai")),
             end_time=datetime(2026, 7, 11, 9, 30, tzinfo=ZoneInfo("Asia/Shanghai")),
         ),
     )
-    created_with_warning = await create_calendar_entry(
-        db_session,
+    created_with_warning = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="产品会",
@@ -139,8 +132,7 @@ async def test_calendar_conflict_detection_warns_but_creates_overlapping_entry(
             timezone="Asia/Shanghai",
         ),
     )
-    entries = await search_calendar_entries(
-        db_session,
+    entries = await calendar_service.search_calendar_entries(
         user_context,
         SearchCalendarEntriesInput(
             start_time="2026-07-11T00:00:00+08:00",
@@ -156,11 +148,10 @@ async def test_calendar_conflict_detection_warns_but_creates_overlapping_entry(
 
 
 async def test_calendar_conflict_detection_allows_adjacent_entries(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    await create_calendar_entry(
-        db_session,
+    await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="晨会",
@@ -169,8 +160,7 @@ async def test_calendar_conflict_detection_allows_adjacent_entries(
         ),
     )
 
-    adjacent = await create_calendar_entry(
-        db_session,
+    adjacent = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="产品会",
@@ -183,11 +173,10 @@ async def test_calendar_conflict_detection_allows_adjacent_entries(
 
 
 async def test_calendar_creation_derives_time_from_locked_anchor(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    dance = await create_calendar_entry(
-        db_session,
+    dance = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="跳舞",
@@ -196,8 +185,7 @@ async def test_calendar_creation_derives_time_from_locked_anchor(
         ),
     )
 
-    singing = await create_calendar_entry(
-        db_session,
+    singing = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="唱歌",
@@ -214,11 +202,10 @@ async def test_calendar_creation_derives_time_from_locked_anchor(
 
 
 async def test_calendar_anchor_rejects_stale_or_anytime_entry(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    dance = await create_calendar_entry(
-        db_session,
+    dance = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="跳舞",
@@ -227,8 +214,7 @@ async def test_calendar_anchor_rejects_stale_or_anytime_entry(
         ),
     )
     stale_row_version = dance.calendar_entry.row_version
-    await reschedule_calendar_entry(
-        db_session,
+    await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=dance.calendar_entry.id,
@@ -240,8 +226,7 @@ async def test_calendar_anchor_rejects_stale_or_anytime_entry(
     )
 
     with pytest.raises(CalendarEntryChangedError, match="Anchor calendar entry changed"):
-        await create_calendar_entry(
-            db_session,
+        await calendar_service.create_calendar_entry_from_agent(
             user_context,
             CreateCalendarEntryInput(
                 title="唱歌",
@@ -251,8 +236,7 @@ async def test_calendar_anchor_rejects_stale_or_anytime_entry(
             ),
         )
 
-    anytime = await create_calendar_entry(
-        db_session,
+    anytime = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="提交报告",
@@ -261,8 +245,7 @@ async def test_calendar_anchor_rejects_stale_or_anytime_entry(
         ),
     )
     with pytest.raises(ValueError, match="has no end time"):
-        await create_calendar_entry(
-            db_session,
+        await calendar_service.create_calendar_entry_from_agent(
             user_context,
             CreateCalendarEntryInput(
                 title="庆祝",
@@ -291,12 +274,11 @@ def test_calendar_search_rejects_reversed_interval() -> None:
 
 
 async def test_calendar_creation_rejects_end_before_start(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
     with pytest.raises(ValidationError, match="end_time must be after start_time"):
-        await create_calendar_entry(
-            db_session,
+        await calendar_service.create_calendar_entry_from_agent(
             user_context,
             CreateCalendarEntryInput(
                 title="反向会议",
@@ -308,11 +290,10 @@ async def test_calendar_creation_rejects_end_before_start(
 
 
 async def test_conflicts_compare_absolute_instants_across_offsets(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    await create_calendar_entry(
-        db_session,
+    await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="上海会议",
@@ -321,8 +302,7 @@ async def test_conflicts_compare_absolute_instants_across_offsets(
         ),
     )
 
-    result = await search_calendar_entries(
-        db_session,
+    result = await calendar_service.search_calendar_entries(
         user_context,
         SearchCalendarEntriesInput(
             start_time=datetime.fromisoformat("2026-07-11T00:30:00+00:00"),
@@ -334,11 +314,10 @@ async def test_conflicts_compare_absolute_instants_across_offsets(
 
 
 async def test_create_and_list_task_item(
-    db_session: AsyncSession,
+    task_service: TaskService,
     user_context: UserContext,
 ) -> None:
-    result = await create_task_item(
-        db_session,
+    result = await task_service.create_task_item_from_agent(
         user_context,
         CreateTaskItemInput(
             title="整理周报",
@@ -347,8 +326,7 @@ async def test_create_and_list_task_item(
         ),
     )
 
-    tasks = await search_task_items(
-        db_session,
+    tasks = await task_service.search_task_items(
         user_context,
         SearchTaskItemsInput(status=None),
     )
@@ -360,18 +338,16 @@ async def test_create_and_list_task_item(
 
 
 async def test_empty_task_search_is_bounded(
-    db_session: AsyncSession,
+    task_service: TaskService,
     user_context: UserContext,
 ) -> None:
     for index in range(52):
-        await create_task_item(
-            db_session,
+        await task_service.create_task_item_from_agent(
             user_context,
             CreateTaskItemInput(title=f"任务 {index}", timezone="Asia/Shanghai"),
         )
 
-    tasks = await search_task_items(
-        db_session,
+    tasks = await task_service.search_task_items(
         user_context,
         SearchTaskItemsInput(status=None),
     )
@@ -380,27 +356,23 @@ async def test_empty_task_search_is_bounded(
 
 
 async def test_search_and_update_multiple_tasks_in_one_run(
-    db_session: AsyncSession,
+    task_service: TaskService,
     user_context: UserContext,
 ) -> None:
-    first = await create_task_item(
-        db_session,
+    first = await task_service.create_task_item_from_agent(
         user_context,
         CreateTaskItemInput(title="整理周报", timezone="Asia/Shanghai"),
     )
-    second = await create_task_item(
-        db_session,
+    second = await task_service.create_task_item_from_agent(
         user_context,
         CreateTaskItemInput(title="提交报销", timezone="Asia/Shanghai"),
     )
-    matches = await search_task_items(
-        db_session,
+    matches = await task_service.search_task_items(
         user_context,
         SearchTaskItemsInput(title_query="报"),
     )
     run_id = uuid4()
-    completed = await update_task_item(
-        db_session,
+    completed = await task_service.update_task_item_from_agent(
         user_context,
         UpdateTaskItemInput(
             task_item_id=first.task_item.id,
@@ -410,8 +382,7 @@ async def test_search_and_update_multiple_tasks_in_one_run(
         updated_by_run_id=run_id,
         operation_key="complete-weekly-report",
     )
-    moved = await update_task_item(
-        db_session,
+    moved = await task_service.update_task_item_from_agent(
         user_context,
         UpdateTaskItemInput(
             task_item_id=second.task_item.id,
@@ -421,8 +392,7 @@ async def test_search_and_update_multiple_tasks_in_one_run(
         updated_by_run_id=run_id,
         operation_key="move-expense-report",
     )
-    repeated = await update_task_item(
-        db_session,
+    repeated = await task_service.update_task_item_from_agent(
         user_context,
         UpdateTaskItemInput(
             task_item_id=second.task_item.id,
@@ -441,16 +411,14 @@ async def test_search_and_update_multiple_tasks_in_one_run(
 
 
 async def test_update_task_rejects_stale_selected_version(
-    db_session: AsyncSession,
+    task_service: TaskService,
     user_context: UserContext,
 ) -> None:
-    created = await create_task_item(
-        db_session,
+    created = await task_service.create_task_item_from_agent(
         user_context,
         CreateTaskItemInput(title="整理纪要", timezone="Asia/Shanghai"),
     )
-    await update_task_item(
-        db_session,
+    await task_service.update_task_item_from_agent(
         user_context,
         UpdateTaskItemInput(
             task_item_id=created.task_item.id,
@@ -462,8 +430,7 @@ async def test_update_task_rejects_stale_selected_version(
     )
 
     with pytest.raises(TaskItemChangedError, match="changed after it was selected"):
-        await update_task_item(
-            db_session,
+        await task_service.update_task_item_from_agent(
             user_context,
             UpdateTaskItemInput(
                 task_item_id=created.task_item.id,
@@ -476,11 +443,10 @@ async def test_update_task_rejects_stale_selected_version(
 
 
 async def test_search_and_reschedule_calendar_entry_preserves_event_details(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    created = await create_calendar_entry(
-        db_session,
+    created = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="产品会议",
@@ -490,8 +456,7 @@ async def test_search_and_reschedule_calendar_entry_preserves_event_details(
             participants=["Alice"],
         ),
     )
-    matches = await search_calendar_entries(
-        db_session,
+    matches = await calendar_service.search_calendar_entries(
         user_context,
         SearchCalendarEntriesInput(
             start_time="2026-07-11T00:00:00+08:00",
@@ -500,8 +465,7 @@ async def test_search_and_reschedule_calendar_entry_preserves_event_details(
         ),
     )
     update_run_id = uuid4()
-    moved = await reschedule_calendar_entry(
-        db_session,
+    moved = await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=matches[0].id,
@@ -511,8 +475,7 @@ async def test_search_and_reschedule_calendar_entry_preserves_event_details(
         updated_by_run_id=update_run_id,
         operation_key="move-product-meeting",
     )
-    repeated = await reschedule_calendar_entry(
-        db_session,
+    repeated = await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=matches[0].id,
@@ -538,11 +501,10 @@ async def test_search_and_reschedule_calendar_entry_preserves_event_details(
 
 
 async def test_reschedule_rejects_stale_selected_version(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    created = await create_calendar_entry(
-        db_session,
+    created = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="评审会",
@@ -551,8 +513,7 @@ async def test_reschedule_rejects_stale_selected_version(
         ),
     )
     selected = created.calendar_entry
-    await reschedule_calendar_entry(
-        db_session,
+    await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=selected.id,
@@ -564,8 +525,7 @@ async def test_reschedule_rejects_stale_selected_version(
     )
 
     with pytest.raises(CalendarEntryChangedError, match="changed after it was selected"):
-        await reschedule_calendar_entry(
-            db_session,
+        await calendar_service.reschedule_calendar_entry_from_agent(
             user_context,
             RescheduleCalendarEntryInput(
                 calendar_entry_id=selected.id,
@@ -578,11 +538,10 @@ async def test_reschedule_rejects_stale_selected_version(
 
 
 async def test_reschedule_can_change_only_end_time_and_rejects_noop(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    created = await create_calendar_entry(
-        db_session,
+    created = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="吃饭",
@@ -592,8 +551,7 @@ async def test_reschedule_can_change_only_end_time_and_rejects_noop(
         ),
     )
 
-    extended = await reschedule_calendar_entry(
-        db_session,
+    extended = await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=created.calendar_entry.id,
@@ -612,8 +570,7 @@ async def test_reschedule_can_change_only_end_time_and_rejects_noop(
     )
 
     with pytest.raises(ValueError, match="already has the requested time range"):
-        await reschedule_calendar_entry(
-            db_session,
+        await calendar_service.reschedule_calendar_entry_from_agent(
             user_context,
             RescheduleCalendarEntryInput(
                 calendar_entry_id=extended.calendar_entry.id,
@@ -626,11 +583,10 @@ async def test_reschedule_can_change_only_end_time_and_rejects_noop(
 
 
 async def test_reschedule_duration_shortens_entry_without_moving_adjacent_entry(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    fishing = await create_calendar_entry(
-        db_session,
+    fishing = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="钓鱼",
@@ -639,8 +595,7 @@ async def test_reschedule_duration_shortens_entry_without_moving_adjacent_entry(
             timezone="Asia/Shanghai",
         ),
     )
-    shopping = await create_calendar_entry(
-        db_session,
+    shopping = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="超市",
@@ -650,8 +605,7 @@ async def test_reschedule_duration_shortens_entry_without_moving_adjacent_entry(
         ),
     )
 
-    shortened = await reschedule_calendar_entry(
-        db_session,
+    shortened = await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=fishing.calendar_entry.id,
@@ -668,7 +622,7 @@ async def test_reschedule_duration_shortens_entry_without_moving_adjacent_entry(
         2026, 7, 24, 16, 30, tzinfo=ZoneInfo("Asia/Shanghai")
     )
     assert shortened.conflicts == []
-    persisted_shopping = await build_scheduling_service(db_session).get_calendar_entry(
+    persisted_shopping = await calendar_service.get_calendar_entry(
         user_context, shopping.calendar_entry.id
     )
     assert persisted_shopping is not None
@@ -678,15 +632,14 @@ async def test_reschedule_duration_shortens_entry_without_moving_adjacent_entry(
 
 
 async def test_multiple_calendar_updates_and_cancellations_in_one_run(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
     entries = []
     for index, title in enumerate(("晨会", "评审", "访谈", "复盘"), start=8):
         entries.append(
             (
-                await create_calendar_entry(
-                    db_session,
+                await calendar_service.create_calendar_entry_from_agent(
                     user_context,
                     CreateCalendarEntryInput(
                         title=title,
@@ -698,8 +651,7 @@ async def test_multiple_calendar_updates_and_cancellations_in_one_run(
         )
     run_id = uuid4()
 
-    first_move = await reschedule_calendar_entry(
-        db_session,
+    first_move = await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=entries[0].id,
@@ -709,8 +661,7 @@ async def test_multiple_calendar_updates_and_cancellations_in_one_run(
         updated_by_run_id=run_id,
         operation_key="move-morning-meeting",
     )
-    second_move = await reschedule_calendar_entry(
-        db_session,
+    second_move = await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=entries[1].id,
@@ -720,8 +671,7 @@ async def test_multiple_calendar_updates_and_cancellations_in_one_run(
         updated_by_run_id=run_id,
         operation_key="move-review",
     )
-    first_cancel = await cancel_calendar_entry(
-        db_session,
+    first_cancel = await calendar_service.cancel_calendar_entry_from_agent(
         user_context,
         CancelCalendarEntryInput(
             calendar_entry_id=entries[2].id,
@@ -730,8 +680,7 @@ async def test_multiple_calendar_updates_and_cancellations_in_one_run(
         cancelled_by_run_id=run_id,
         operation_key="cancel-interview",
     )
-    second_cancel = await cancel_calendar_entry(
-        db_session,
+    second_cancel = await calendar_service.cancel_calendar_entry_from_agent(
         user_context,
         CancelCalendarEntryInput(
             calendar_entry_id=entries[3].id,
@@ -740,8 +689,7 @@ async def test_multiple_calendar_updates_and_cancellations_in_one_run(
         cancelled_by_run_id=run_id,
         operation_key="cancel-retrospective",
     )
-    repeated_move = await reschedule_calendar_entry(
-        db_session,
+    repeated_move = await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=entries[0].id,
@@ -762,11 +710,10 @@ async def test_multiple_calendar_updates_and_cancellations_in_one_run(
 
 
 async def test_cancel_calendar_entry_is_soft_deleted_and_idempotent(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    created = await create_calendar_entry(
-        db_session,
+    created = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="客户会议",
@@ -781,22 +728,19 @@ async def test_cancel_calendar_entry_is_soft_deleted_and_idempotent(
         reason="客户改期",
     )
 
-    cancelled = await cancel_calendar_entry(
-        db_session,
+    cancelled = await calendar_service.cancel_calendar_entry_from_agent(
         user_context,
         input_data,
         cancelled_by_run_id=run_id,
         operation_key="cancel-client-meeting",
     )
-    repeated = await cancel_calendar_entry(
-        db_session,
+    repeated = await calendar_service.cancel_calendar_entry_from_agent(
         user_context,
         input_data,
         cancelled_by_run_id=run_id,
         operation_key="cancel-client-meeting",
     )
-    repeated_in_another_run = await cancel_calendar_entry(
-        db_session,
+    repeated_in_another_run = await calendar_service.cancel_calendar_entry_from_agent(
         user_context,
         input_data,
         cancelled_by_run_id=uuid4(),
@@ -810,8 +754,7 @@ async def test_cancel_calendar_entry_is_soft_deleted_and_idempotent(
     assert repeated.calendar_entry.id == cancelled.calendar_entry.id
     assert repeated_in_another_run.calendar_entry.id == cancelled.calendar_entry.id
     assert (
-        await search_calendar_entries(
-            db_session,
+        await calendar_service.search_calendar_entries(
             user_context,
             SearchCalendarEntriesInput(
                 start_time="2026-07-11T00:00:00+08:00",
@@ -823,11 +766,10 @@ async def test_cancel_calendar_entry_is_soft_deleted_and_idempotent(
 
 
 async def test_cancel_rejects_stale_selected_version(
-    db_session: AsyncSession,
+    calendar_service: CalendarService,
     user_context: UserContext,
 ) -> None:
-    created = await create_calendar_entry(
-        db_session,
+    created = await calendar_service.create_calendar_entry_from_agent(
         user_context,
         CreateCalendarEntryInput(
             title="评审会",
@@ -836,8 +778,7 @@ async def test_cancel_rejects_stale_selected_version(
         ),
     )
     selected = created.calendar_entry
-    await reschedule_calendar_entry(
-        db_session,
+    await calendar_service.reschedule_calendar_entry_from_agent(
         user_context,
         RescheduleCalendarEntryInput(
             calendar_entry_id=selected.id,
@@ -849,8 +790,7 @@ async def test_cancel_rejects_stale_selected_version(
     )
 
     with pytest.raises(CalendarEntryChangedError, match="search again before cancelling"):
-        await cancel_calendar_entry(
-            db_session,
+        await calendar_service.cancel_calendar_entry_from_agent(
             user_context,
             CancelCalendarEntryInput(
                 calendar_entry_id=selected.id,

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
-from app.repositories.reminder_repository import ReminderDeliveryRepository, ReminderSourceRepository
+from app.domain.calendar import CalendarEntry
 from app.domain.identity import UserContext
 from app.domain.reminders import (
     CALENDAR_REMINDER_DELIVERY_GRACE,
@@ -17,7 +17,11 @@ from app.domain.reminders import (
     ReminderSourceStatus,
     ReminderSourceType,
 )
-
+from app.domain.tasks import TaskItem, TaskStatus
+from app.repositories.reminder_repository import (
+    ReminderDeliveryRepository,
+    ReminderSourceRepository,
+)
 
 SourceKey = tuple[UUID, ReminderSourceType, UUID]
 
@@ -38,6 +42,43 @@ class DeliveryDisposition(StrEnum):
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+async def sync_reminder(
+    reminders: ReminderDeliveryRepository, context: UserContext, item: CalendarEntry | TaskItem
+) -> None:
+    if isinstance(item, CalendarEntry):
+        source_type = ReminderSourceType.calendar_entry
+        occurs_at = item.start_time
+        active = (
+            occurs_at is not None
+            and occurs_at + CALENDAR_REMINDER_DELIVERY_GRACE >= datetime.now(UTC)
+            and item.completed_at is None
+            and item.cancelled_at is None
+        )
+    else:
+        source_type = ReminderSourceType.task_item
+        occurs_at = item.due_at
+        active = item.status == TaskStatus.open
+
+    scheduled_for = None
+    payload: dict[str, object] | None = None
+    if active and item.reminder is not None and occurs_at is not None:
+        scheduled_for = occurs_at - item.reminder.as_timedelta()
+        payload = {
+            "title": item.title,
+            "source_type": source_type.value,
+            "source_id": str(item.id),
+            "occurs_at": occurs_at.isoformat(),
+            "timezone": item.timezone,
+        }
+    await reminders.replace_pending(
+        context,
+        source_type=source_type,
+        source_id=item.id,
+        scheduled_for=scheduled_for,
+        payload=payload,
+    )
 
 
 def _delivery_key(delivery: ReminderDelivery) -> SourceKey:

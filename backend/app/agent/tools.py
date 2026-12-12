@@ -13,30 +13,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.contracts.run_unit_of_work import RunUnitOfWork
+from app.dependencies.scheduling import build_calendar_service, build_task_service
 from app.domain.calendar import Reminder
 from app.domain.identity import UserContext
 from app.domain.runs import AgentRunStatus
 from app.domain.tasks import TaskStatus
-from app.schemas.conversations import ScheduleResultPart
-from app.schemas.scheduling import CalendarEntryView, TaskItemView
-from app.services.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
-from app.timezones import resolve_local_datetime
-from app.tools import (
+from app.schemas.calendar import (
+    CalendarEntryRescheduleResult,
+    CalendarEntryToolResult,
+    CalendarEntryView,
     CancelCalendarEntryInput,
     CreateCalendarEntryInput,
-    CreateTaskItemInput,
     RescheduleCalendarEntryInput,
     SearchCalendarEntriesInput,
-    SearchTaskItemsInput,
-    UpdateTaskItemInput,
-    cancel_calendar_entry,
-    create_calendar_entry,
-    create_task_item,
-    reschedule_calendar_entry,
-    search_calendar_entries,
-    search_task_items,
-    update_task_item,
 )
+from app.schemas.conversations import ScheduleResultPart
+from app.schemas.tasks import (
+    CreateTaskItemInput,
+    SearchTaskItemsInput,
+    TaskItemToolResult,
+    TaskItemView,
+    UpdateTaskItemInput,
+)
+from app.services.run_receipts import ScheduleReceipt, load_run_receipts, save_run_receipt
+from app.timezones import resolve_local_datetime
 
 LocalMinute = Annotated[
     str,
@@ -231,6 +231,33 @@ def _schedule_item_artifact(operation: str, kind: str, value: dict[str, Any]) ->
     }
 
 
+def _calendar_write_result(result: CalendarEntryToolResult | CalendarEntryRescheduleResult):
+    content = {
+        "type": result.type,
+        "calendar_entry": _calendar_entry_receipt(result.calendar_entry),
+        "conflicts": [_calendar_entry_receipt(entry) for entry in result.conflicts],
+    }
+    artifact = _schedule_item_artifact(
+        result.type,
+        "calendar",
+        _calendar_entry_view(result.calendar_entry),
+    )
+    return content, artifact
+
+
+def _task_write_result(result: TaskItemToolResult):
+    content = {
+        "type": result.type,
+        "task_item": _task_item_receipt(result.task_item),
+    }
+    artifact = _schedule_item_artifact(
+        result.type,
+        "task",
+        _task_item_view(result.task_item),
+    )
+    return content, artifact
+
+
 def _schedule_items_artifact(
     operation: str,
     kind: str,
@@ -263,23 +290,33 @@ def build_scheduling_tools(
     and run identity stay server-owned and are captured by these closures.
     """
     tool_lock = session_lock or asyncio.Lock()
+    calendar_service = build_calendar_service(session)
+    task_service = build_task_service(session)
 
-    def serialize_tool(function, write_schema=None):
+    def scheduling_tool(
+        name: str,
+        handler,
+        schema: type[BaseModel],
+        description: str,
+        *,
+        write: bool,
+    ) -> StructuredTool:
         async def serialized(**kwargs):
             async with tool_lock:
                 try:
+                    input_data = schema.model_validate(kwargs)
                     run = None
                     receipt_key = None
-                    if write_schema is not None and run_unit_of_work is not None:
+                    if write and run_unit_of_work is not None:
                         if run_id is None:
                             raise RuntimeError("Durable scheduling writes require a Run")
                         run = await run_unit_of_work.runs.get_for_update(context, run_id)
                         if run is None or run.status != AgentRunStatus.running:
                             raise asyncio.CancelledError()
-                        receipt_key = _create_operation_key(
-                            function.__name__, write_schema.model_validate(kwargs)
-                        )
-                        for receipt in await load_run_receipts(run_unit_of_work.events, context, run_id):
+                        # Keep the key prefix used by previously committed receipts.
+                        receipt_key = _create_operation_key(f"agent_{name}", input_data)
+                        receipts = await load_run_receipts(run_unit_of_work.events, context, run_id)
+                        for receipt in receipts:
                             if receipt.operation_key == receipt_key:
                                 await session.commit()
                                 part = receipt.part
@@ -288,7 +325,7 @@ def build_scheduling_tools(
                                     "operation": part.operation,
                                     "item": part.item.model_dump(mode="json"),
                                 }
-                    result = await function(**kwargs)
+                    result = await handler(input_data)
                     if run is not None and run_unit_of_work is not None and receipt_key is not None:
                         content, artifact = result
                         receipt = ScheduleReceipt(
@@ -309,10 +346,15 @@ def build_scheduling_tools(
                     await session.rollback()
                     raise
 
-        return serialized
+        return StructuredTool.from_function(
+            coroutine=serialized,
+            name=name,
+            description=description,
+            args_schema=schema,
+            response_format="content_and_artifact",
+        )
 
-    async def agent_create_calendar_entry(**kwargs):
-        input_data = AgentCreateCalendarEntryInput.model_validate(kwargs)
+    async def agent_create_calendar_entry(input_data: AgentCreateCalendarEntryInput):
         data = CreateCalendarEntryInput(
             title=input_data.title,
             scheduled_date=input_data.local_date,
@@ -338,27 +380,15 @@ def build_scheduling_tools(
             anchor_entry_id=input_data.anchor_entry_id,
             expected_anchor_row_version=input_data.expected_anchor_row_version,
         )
-        result = await create_calendar_entry(
-            session,
+        result = await calendar_service.create_calendar_entry_from_agent(
             context,
             data,
             created_by_run_id=run_id,
             operation_key=_create_operation_key("calendar_entry", input_data),
         )
-        content = {
-            "type": result.type,
-            "calendar_entry": _calendar_entry_receipt(result.calendar_entry),
-            "conflicts": [_calendar_entry_receipt(entry) for entry in result.conflicts],
-        }
-        artifact = _schedule_item_artifact(
-            result.type,
-            "calendar",
-            _calendar_entry_view(result.calendar_entry),
-        )
-        return content, artifact
+        return _calendar_write_result(result)
 
-    async def agent_search_calendar_entries(**kwargs):
-        input_data = AgentSearchCalendarEntriesInput.model_validate(kwargs)
+    async def agent_search_calendar_entries(input_data: AgentSearchCalendarEntriesInput):
         if input_data.local_start is None:
             local_today = datetime.now(ZoneInfo(context.timezone)).date()
             local_start = datetime.combine(local_today, time.min)
@@ -367,11 +397,9 @@ def build_scheduling_tools(
             local_start = _parse_local_minute(input_data.local_start)
             assert input_data.local_end is not None
             local_end = _parse_local_minute(input_data.local_end)
-        assert local_end is not None
         start_time = resolve_local_datetime(local_start, context.timezone)
         end_time = resolve_local_datetime(local_end, context.timezone)
-        entries = await search_calendar_entries(
-            session,
+        entries = await calendar_service.search_calendar_entries(
             context,
             SearchCalendarEntriesInput(
                 start_time=start_time,
@@ -391,21 +419,21 @@ def build_scheduling_tools(
                 "title_query": input_data.title_query,
             },
         }
+        snapshots = [_calendar_entry_view(entry) for entry in entries]
         artifact = _schedule_items_artifact(
             "calendar_entry_found",
             "calendar",
-            [_calendar_entry_view(entry) for entry in entries],
+            snapshots,
         )
         if clarification_candidates is not None:
             content["candidate_set_key"] = clarification_candidates.register(
-                [_calendar_entry_view(entry) for entry in entries], has_more=has_more, kind="calendar"
+                snapshots, has_more=has_more, kind="calendar"
             )
         return content, artifact
 
-    async def agent_reschedule_calendar_entry(**kwargs):
+    async def agent_reschedule_calendar_entry(input_data: AgentRescheduleCalendarEntryInput):
         if run_id is None:
             raise RuntimeError("Rescheduling requires a run id")
-        input_data = AgentRescheduleCalendarEntryInput.model_validate(kwargs)
         data = RescheduleCalendarEntryInput(
             calendar_entry_id=input_data.calendar_entry_id,
             new_date=input_data.new_date,
@@ -426,31 +454,18 @@ def build_scheduling_tools(
             new_duration_minutes=input_data.new_duration_minutes,
             expected_row_version=input_data.expected_row_version,
         )
-        result = await reschedule_calendar_entry(
-            session,
+        result = await calendar_service.reschedule_calendar_entry_from_agent(
             context,
             data,
             updated_by_run_id=run_id,
             operation_key=_create_operation_key("calendar_entry_reschedule", input_data),
         )
-        content = {
-            "type": result.type,
-            "calendar_entry": _calendar_entry_receipt(result.calendar_entry),
-            "conflicts": [_calendar_entry_receipt(entry) for entry in result.conflicts],
-        }
-        artifact = _schedule_item_artifact(
-            result.type,
-            "calendar",
-            _calendar_entry_view(result.calendar_entry),
-        )
-        return content, artifact
+        return _calendar_write_result(result)
 
-    async def agent_cancel_calendar_entry(**kwargs):
+    async def agent_cancel_calendar_entry(input_data: CancelCalendarEntryInput):
         if run_id is None:
             raise RuntimeError("Cancelling requires a run id")
-        input_data = CancelCalendarEntryInput.model_validate(kwargs)
-        result = await cancel_calendar_entry(
-            session,
+        result = await calendar_service.cancel_calendar_entry_from_agent(
             context,
             input_data,
             cancelled_by_run_id=run_id,
@@ -467,33 +482,21 @@ def build_scheduling_tools(
         )
         return content, artifact
 
-    async def agent_create_task_item(**kwargs):
-        input_data = AgentCreateTaskItemInput.model_validate(kwargs)
+    async def agent_create_task_item(input_data: AgentCreateTaskItemInput):
         data = CreateTaskItemInput(
             title=input_data.title,
             timezone=context.timezone,
         )
-        result = await create_task_item(
-            session,
+        result = await task_service.create_task_item_from_agent(
             context,
             data,
             created_by_run_id=run_id,
             operation_key=_create_operation_key("task_item", input_data),
         )
-        content = {
-            "type": result.type,
-            "task_item": _task_item_receipt(result.task_item),
-        }
-        artifact = _schedule_item_artifact(
-            result.type,
-            "task",
-            _task_item_view(result.task_item),
-        )
-        return content, artifact
+        return _task_write_result(result)
 
-    async def agent_search_task_items(**kwargs):
-        input_data = SearchTaskItemsInput.model_validate(kwargs)
-        tasks = await search_task_items(session, context, input_data, limit=51)
+    async def agent_search_task_items(input_data: SearchTaskItemsInput):
+        tasks = await task_service.search_task_items(context, input_data, limit=51)
         has_more = len(tasks) > 50
         tasks = tasks[:50]
         content = {
@@ -501,99 +504,83 @@ def build_scheduling_tools(
             "has_more": has_more,
             "query": input_data.model_dump(mode="json"),
         }
+        snapshots = [_task_item_view(task) for task in tasks]
         artifact = _schedule_items_artifact(
             "task_item_found",
             "task",
-            [_task_item_view(task) for task in tasks],
+            snapshots,
         )
         if clarification_candidates is not None:
             content["candidate_set_key"] = clarification_candidates.register(
-                [_task_item_view(task) for task in tasks], has_more=has_more, kind="task"
+                snapshots, has_more=has_more, kind="task"
             )
         return content, artifact
 
-    async def agent_update_task_item(**kwargs):
+    async def agent_update_task_item(input_data: AgentUpdateTaskItemInput):
         if run_id is None:
             raise RuntimeError("Updating a task requires a run id")
-        input_data = AgentUpdateTaskItemInput.model_validate(kwargs)
         data = UpdateTaskItemInput(
             task_item_id=input_data.task_item_id,
             expected_row_version=input_data.expected_row_version,
             new_title=input_data.new_title,
             new_status=input_data.new_status,
         )
-        result = await update_task_item(
-            session,
+        result = await task_service.update_task_item_from_agent(
             context,
             data,
             updated_by_run_id=run_id,
             operation_key=_create_operation_key("task_item_update", input_data),
         )
-        content = {
-            "type": result.type,
-            "task_item": _task_item_receipt(result.task_item),
-        }
-        artifact = _schedule_item_artifact(
-            result.type,
-            "task",
-            _task_item_view(result.task_item),
-        )
-        return content, artifact
+        return _task_write_result(result)
 
     return [
-        StructuredTool.from_function(
-            coroutine=serialize_tool(agent_create_calendar_entry, AgentCreateCalendarEntryInput),
-            name="create_calendar_entry",
-            description=(
-                "Create a calendar entry on a concrete local date, with or without a clock time."
-            ),
-            args_schema=AgentCreateCalendarEntryInput,
-            response_format="content_and_artifact",
+        scheduling_tool(
+            "create_calendar_entry",
+            agent_create_calendar_entry,
+            AgentCreateCalendarEntryInput,
+            "Create a calendar entry on a concrete local date, with or without a clock time.",
+            write=True,
         ),
-        StructuredTool.from_function(
-            coroutine=serialize_tool(agent_search_calendar_entries),
-            name="search_calendar_entries",
-            description=("List or search calendar entries overlapping an optional local interval."),
-            args_schema=AgentSearchCalendarEntriesInput,
-            response_format="content_and_artifact",
+        scheduling_tool(
+            "search_calendar_entries",
+            agent_search_calendar_entries,
+            AgentSearchCalendarEntriesInput,
+            "List or search calendar entries overlapping an optional local interval.",
+            write=False,
         ),
-        StructuredTool.from_function(
-            coroutine=serialize_tool(
-                agent_reschedule_calendar_entry, AgentRescheduleCalendarEntryInput
-            ),
-            name="reschedule_calendar_entry",
-            description=(
-                "Change one identified calendar entry's local date, start, and/or end time."
-            ),
-            args_schema=AgentRescheduleCalendarEntryInput,
-            response_format="content_and_artifact",
+        scheduling_tool(
+            "reschedule_calendar_entry",
+            agent_reschedule_calendar_entry,
+            AgentRescheduleCalendarEntryInput,
+            "Change one identified calendar entry's local date, start, and/or end time.",
+            write=True,
         ),
-        StructuredTool.from_function(
-            coroutine=serialize_tool(agent_cancel_calendar_entry, CancelCalendarEntryInput),
-            name="cancel_calendar_entry",
-            description="Cancel one identified calendar entry.",
-            args_schema=CancelCalendarEntryInput,
-            response_format="content_and_artifact",
+        scheduling_tool(
+            "cancel_calendar_entry",
+            agent_cancel_calendar_entry,
+            CancelCalendarEntryInput,
+            "Cancel one identified calendar entry.",
+            write=True,
         ),
-        StructuredTool.from_function(
-            coroutine=serialize_tool(agent_create_task_item, AgentCreateTaskItemInput),
-            name="create_task_item",
-            description=("Create an action with no resolvable date or time."),
-            args_schema=AgentCreateTaskItemInput,
-            response_format="content_and_artifact",
+        scheduling_tool(
+            "create_task_item",
+            agent_create_task_item,
+            AgentCreateTaskItemInput,
+            "Create an action with no resolvable date or time.",
+            write=True,
         ),
-        StructuredTool.from_function(
-            coroutine=serialize_tool(agent_search_task_items),
-            name="search_task_items",
-            description=("Search tasks by title and status before changing one."),
-            args_schema=SearchTaskItemsInput,
-            response_format="content_and_artifact",
+        scheduling_tool(
+            "search_task_items",
+            agent_search_task_items,
+            SearchTaskItemsInput,
+            "Search tasks by title and status before changing one.",
+            write=False,
         ),
-        StructuredTool.from_function(
-            coroutine=serialize_tool(agent_update_task_item, AgentUpdateTaskItemInput),
-            name="update_task_item",
-            description=("Update one identified task's title or status."),
-            args_schema=AgentUpdateTaskItemInput,
-            response_format="content_and_artifact",
+        scheduling_tool(
+            "update_task_item",
+            agent_update_task_item,
+            AgentUpdateTaskItemInput,
+            "Update one identified task's title or status.",
+            write=True,
         ),
     ]

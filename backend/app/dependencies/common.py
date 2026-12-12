@@ -18,7 +18,7 @@ from app.dependencies.conversation_and_runs import (
     build_run_service,
 )
 from app.dependencies.reminders import build_reminder_service
-from app.dependencies.scheduling import build_scheduling_service
+from app.dependencies.scheduling import build_calendar_service, build_task_service
 from app.dependencies.session import SessionDep, WriteSessionDep
 from app.integrations.audio_probe import PyavAudioMetadataProbe
 from app.integrations.email import SmtpPasswordResetMailer
@@ -27,12 +27,13 @@ from app.repositories.auth_repository import AuthRepository
 from app.repositories.voice_repository import VoiceTranscriptRepository
 from app.services.account_recovery_service import AccountRecoveryService
 from app.services.auth_service import AuthService
+from app.services.calendar_service import CalendarService
 from app.services.command_service import CommandService
 from app.services.conversation_service import ConversationService
 from app.services.reminder_service import ReminderService
 from app.services.run_execution_coordinator import RunExecutionCoordinator
 from app.services.run_service import AgentRunService
-from app.services.scheduling_service import SchedulingService
+from app.services.task_service import TaskService
 from app.services.voice_service import VoiceTranscriptionService
 
 AUDIO_METADATA_PROBE = PyavAudioMetadataProbe()
@@ -74,8 +75,12 @@ def _run_lifecycle(session: SessionDep) -> RunExecutionCoordinator:
     return build_run_coordinator(SqlAlchemyRunUnitOfWork(session))
 
 
-def _scheduling_write(session: WriteSessionDep) -> SchedulingService:
-    return build_scheduling_service(session)
+def _calendar_write(session: WriteSessionDep) -> CalendarService:
+    return build_calendar_service(session)
+
+
+def _task_write(session: WriteSessionDep) -> TaskService:
+    return build_task_service(session)
 
 
 def _reminder_write(session: WriteSessionDep) -> ReminderService:
@@ -97,8 +102,10 @@ ConversationWriteDep = Annotated[ConversationService, Depends(_conversation_writ
 CommandDep = Annotated[CommandService, Depends(build_command_service)]
 RunDep = Annotated[AgentRunService, Depends(build_run_service)]
 RunLifecycleDep = Annotated[RunExecutionCoordinator, Depends(_run_lifecycle)]
-SchedulingDep = Annotated[SchedulingService, Depends(build_scheduling_service)]
-SchedulingWriteDep = Annotated[SchedulingService, Depends(_scheduling_write)]
+CalendarDep = Annotated[CalendarService, Depends(build_calendar_service)]
+CalendarWriteDep = Annotated[CalendarService, Depends(_calendar_write)]
+TaskDep = Annotated[TaskService, Depends(build_task_service)]
+TaskWriteDep = Annotated[TaskService, Depends(_task_write)]
 ReminderDep = Annotated[ReminderService, Depends(build_reminder_service)]
 ReminderWriteDep = Annotated[ReminderService, Depends(_reminder_write)]
 VoiceDep = Annotated[VoiceTranscriptionService, Depends(_voice)]

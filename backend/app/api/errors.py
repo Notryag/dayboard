@@ -17,6 +17,7 @@ from app.domain.errors import (
     IdempotencyConflictError,
     IdentifierAlreadyRegisteredError,
     RunNotFoundError,
+    ScheduleItemConflictError,
 )
 from app.schemas.errors import ApiErrorBody, ApiErrorResponse
 from app.services.auth_service import (
@@ -25,14 +26,11 @@ from app.services.auth_service import (
     InvalidEvalIdentityError,
     InvalidEvalTokenError,
 )
+from app.services.calendar_service import CalendarEntryNotFoundError
 from app.services.command_service import CommandQueueUnavailableError
 from app.services.reminder_service import ReminderNotFoundError, ReminderStateConflictError
 from app.services.schedule_queries import InvalidScheduleCursor, InvalidScheduleRange
-from app.services.scheduling_service import (
-    CalendarEntryNotFoundError,
-    ScheduleItemConflictError,
-    TaskItemNotFoundError,
-)
+from app.services.task_service import TaskItemNotFoundError
 
 logger = structlog.get_logger(__name__)
 

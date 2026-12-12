@@ -15,8 +15,9 @@ from app.domain.reminders import (
     ReminderSourceStatus,
     ReminderSourceType,
 )
+from app.models.calendar import CalendarEntryRow
 from app.models.reminders import ReminderDeliveryRow
-from app.models.scheduling import CalendarEntryRow, TaskItemRow
+from app.models.tasks import TaskItemRow
 
 
 def reminder_delivery_from_row(row: ReminderDeliveryRow) -> ReminderDelivery:

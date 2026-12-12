@@ -5,12 +5,13 @@ from fastapi import APIRouter
 from app.api import (
     account_recovery,
     auth,
+    calendar,
     commands,
     conversations,
     health,
     reminders,
     runs,
-    scheduling,
+    tasks,
     voice,
 )
 
@@ -20,7 +21,8 @@ router.include_router(auth.router)
 router.include_router(account_recovery.router)
 router.include_router(health.router)
 router.include_router(reminders.router)
-router.include_router(scheduling.router)
+router.include_router(calendar.router)
+router.include_router(tasks.router)
 router.include_router(conversations.router)
 router.include_router(commands.router)
 router.include_router(runs.router)

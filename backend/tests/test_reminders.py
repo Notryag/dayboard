@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.reminders import build_reminder_service
-from app.dependencies.scheduling import build_scheduling_service
+from app.dependencies.scheduling import build_calendar_service, build_task_service
 from app.domain.calendar import CalendarEntryCreate, CalendarTimingKind, Reminder
 from app.domain.identity import UserContext
 from app.domain.reminders import (
@@ -22,8 +22,8 @@ from app.domain.reminders import (
     ReminderSourceType,
 )
 from app.domain.tasks import TaskItemCreate, TaskItemUpdate, TaskStatus
+from app.models.calendar import CalendarEntryRow
 from app.models.reminders import ReminderDeliveryRow
-from app.models.scheduling import CalendarEntryRow
 from app.repositories.reminder_repository import (
     ReminderDeliveryRepository,
     ReminderSourceRepository,
@@ -125,9 +125,9 @@ async def test_calendar_reminder_reschedule_replaces_pending_delivery(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(days=2)
-    entry = await scheduling.create_calendar_entry(
+    entry = await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="产品会议",
@@ -144,7 +144,7 @@ async def test_calendar_reminder_reschedule_replaces_pending_delivery(
     assert before[0].status == ReminderDeliveryStatus.pending
 
     moved_start = start + timedelta(days=1)
-    moved = await scheduling.reschedule_calendar_entry(
+    moved = await calendar_service.reschedule_calendar_entry(
         user_context,
         entry_id=entry.id,
         timing_kind=CalendarTimingKind.timed,
@@ -168,9 +168,9 @@ async def test_calendar_reschedule_cancels_retryable_failed_delivery(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(days=2)
-    entry = await scheduling.create_calendar_entry(
+    entry = await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="改期前投递失败",
@@ -186,7 +186,7 @@ async def test_calendar_reschedule_cancels_retryable_failed_delivery(
     await db_session.commit()
 
     moved_start = start + timedelta(days=1)
-    moved = await scheduling.reschedule_calendar_entry(
+    moved = await calendar_service.reschedule_calendar_entry(
         user_context,
         entry_id=entry.id,
         timing_kind=CalendarTimingKind.timed,
@@ -210,8 +210,8 @@ async def test_task_completion_cancels_pending_reminder(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
-    task = await scheduling.create_task_item(
+    task_service = build_task_service(db_session)
+    task = await task_service.create_task_item(
         user_context,
         TaskItemCreate(
             title="提交报告",
@@ -223,7 +223,7 @@ async def test_task_completion_cancels_pending_reminder(
     assert task.reminder is not None
     assert task.reminder.anchor == "due_at"
 
-    completed = await scheduling.update_task_item(
+    completed = await task_service.update_task_item(
         user_context,
         task_id=task.id,
         data=TaskItemUpdate(
@@ -242,9 +242,9 @@ async def test_due_in_app_reminder_is_delivered_once_and_user_scoped(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(minutes=5)
-    await scheduling.create_calendar_entry(
+    await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="马上开始",
@@ -280,7 +280,7 @@ async def test_zero_offset_reminder_is_scheduled_at_calendar_start(
     user_context: UserContext,
 ) -> None:
     start = datetime.now(UTC) + timedelta(hours=2)
-    await build_scheduling_service(db_session).create_calendar_entry(
+    await build_calendar_service(db_session).create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="产品会",
@@ -301,7 +301,7 @@ async def test_zero_offset_reminder_is_delivered_within_worker_grace(
     user_context: UserContext,
 ) -> None:
     start = datetime.now(UTC) + timedelta(hours=1)
-    await build_scheduling_service(db_session).create_calendar_entry(
+    await build_calendar_service(db_session).create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="按时提醒",
@@ -326,7 +326,7 @@ async def test_past_calendar_entry_does_not_enqueue_a_late_reminder(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    await build_scheduling_service(db_session).create_calendar_entry(
+    await build_calendar_service(db_session).create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="已经结束的日程",
@@ -343,7 +343,7 @@ async def test_calendar_entry_within_delivery_grace_enqueues_and_delivers_remind
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    await build_scheduling_service(db_session).create_calendar_entry(
+    await build_calendar_service(db_session).create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="刚刚开始",
@@ -363,7 +363,7 @@ async def test_future_calendar_entry_with_missed_offset_reminds_immediately(
     user_context: UserContext,
 ) -> None:
     start = datetime.now(UTC) + timedelta(minutes=5)
-    await build_scheduling_service(db_session).create_calendar_entry(
+    await build_calendar_service(db_session).create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="即将开始的日程",
@@ -381,9 +381,9 @@ async def test_worker_recovery_expires_reminder_after_calendar_start(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(hours=1)
-    await scheduling.create_calendar_entry(
+    await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="恢复时已经结束",
@@ -409,9 +409,9 @@ async def test_reminder_inbox_uses_current_source_time_and_hides_pending_queue(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(minutes=5)
-    entry = await scheduling.create_calendar_entry(
+    entry = await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="改期提醒",
@@ -423,7 +423,7 @@ async def test_reminder_inbox_uses_current_source_time_and_hides_pending_queue(
     await build_reminder_service(db_session).process_due_in_app()
 
     moved_start = start + timedelta(days=1)
-    moved = await scheduling.reschedule_calendar_entry(
+    moved = await calendar_service.reschedule_calendar_entry(
         user_context,
         entry_id=entry.id,
         timing_kind=CalendarTimingKind.timed,
@@ -460,9 +460,9 @@ async def test_reminder_inbox_marks_deleted_source_unavailable(
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(minutes=5)
-    entry = await scheduling.create_calendar_entry(
+    entry = await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="稍后删除",
@@ -486,9 +486,9 @@ async def test_reminder_inbox_distinguishes_cancelled_source_from_deleted_source
     db_session: AsyncSession,
     user_context: UserContext,
 ) -> None:
-    scheduling = build_scheduling_service(db_session)
+    calendar_service = build_calendar_service(db_session)
     start = datetime.now(UTC) + timedelta(minutes=5)
-    entry = await scheduling.create_calendar_entry(
+    entry = await calendar_service.create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="主动取消",
@@ -498,7 +498,7 @@ async def test_reminder_inbox_distinguishes_cancelled_source_from_deleted_source
         ),
     )
     await build_reminder_service(db_session).process_due_in_app()
-    cancelled = await scheduling.cancel_calendar_entry_from_ui(
+    cancelled = await calendar_service.cancel_calendar_entry_from_ui(
         user_context,
         entry_id=entry.id,
         expected_row_version=entry.row_version,
@@ -517,7 +517,7 @@ async def test_reminder_inbox_api_marks_read_retries_failure_and_isolates_user(
     user_context: UserContext,
 ) -> None:
     start = datetime.now(UTC) + timedelta(minutes=1)
-    entry = await build_scheduling_service(db_session).create_calendar_entry(
+    entry = await build_calendar_service(db_session).create_calendar_entry(
         user_context,
         CalendarEntryCreate(
             title="提醒中心验收",

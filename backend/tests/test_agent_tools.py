@@ -17,14 +17,12 @@ from app.agent import build_scheduling_tools
 from app.agent.clarification_candidates import RunClarificationCandidates
 from app.agent.run_result_projection import extract_clarification_payload
 from app.agent.tools import AgentCreateCalendarEntryInput
+from app.dependencies.scheduling import build_calendar_service, build_task_service
 from app.domain.identity import UserContext
-from app.models.scheduling import CalendarEntryRow, TaskItemRow
-from app.tools import (
-    SearchCalendarEntriesInput,
-    SearchTaskItemsInput,
-    search_calendar_entries,
-    search_task_items,
-)
+from app.models.calendar import CalendarEntryRow
+from app.models.tasks import TaskItemRow
+from app.schemas.calendar import SearchCalendarEntriesInput
+from app.schemas.tasks import SearchTaskItemsInput
 
 
 @pytest.mark.parametrize("kind", ["calendar", "task"])
@@ -227,16 +225,16 @@ async def test_agent_scheduling_tools_inject_run_and_user_context(
         "row_version",
     }
 
-    entries = await search_calendar_entries(
-        db_session,
+    calendar_service = build_calendar_service(db_session)
+    task_service = build_task_service(db_session)
+    entries = await calendar_service.search_calendar_entries(
         user_context,
         SearchCalendarEntriesInput(
             start_time="2026-07-10T00:00:00+08:00",
             end_time="2026-07-12T00:00:00+08:00",
         ),
     )
-    tasks = await search_task_items(
-        db_session,
+    tasks = await task_service.search_task_items(
         user_context,
         SearchTaskItemsInput(status=None),
     )
@@ -573,8 +571,7 @@ async def test_parallel_agent_tool_calls_are_serialized_on_shared_session(
     )
 
     assert first["task_item"]["id"] != second["task_item"]["id"]
-    tasks = await search_task_items(
-        db_session,
+    tasks = await build_task_service(db_session).search_task_items(
         user_context,
         SearchTaskItemsInput(status=None),
     )

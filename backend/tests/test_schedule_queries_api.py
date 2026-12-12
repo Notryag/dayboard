@@ -8,7 +8,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.identity import UserContext
-from app.models.scheduling import CalendarEntryRow, TaskItemRow
+from app.models.calendar import CalendarEntryRow
+from app.models.tasks import TaskItemRow
 
 
 async def test_calendar_query_filters_paginates_and_isolates_user(
