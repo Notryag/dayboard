@@ -41,9 +41,7 @@ async def get_user_context(
             locale=settings.default_locale,
         )
     else:
-        account, authentication_kind = await service.authenticate(
-            bearer_token(request), record_activity=True
-        )
+        account, authentication_kind = await service.authenticate(bearer_token(request))
         context = UserContext(
             user_id=account.user_id,
             timezone=account.timezone,

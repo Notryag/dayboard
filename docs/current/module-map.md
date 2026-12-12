@@ -99,11 +99,11 @@ domain
 ### Dayboard 服务和应用契约
 
 - **用途：** `services/` 执行产品用例与业务流程，`app/` 保存共享应用契约和展示模型。
-- **负责：** Conversation、Run、幂等提交、Scheduling、Reminder、Voice、Account Recovery、clarification、query、recovery 以及面向 command 的 product policy。
+- **负责：** Conversation、Run、幂等提交、Scheduling、Reminder、Voice、Auth、clarification、query、recovery 以及面向 command 的 product policy。
 - **公共契约：** application services，以及 外部提供商、运行时和事务接口。
 - **允许的依赖：** Dayboard Domain、同层的应用接口和具体 Repository。
 - **禁止的依赖：** API、composition、integrations、workers、North、FastAPI、SQLAlchemy、ORM models 和数据库 Session。
-- **事务所有者：** 普通 HTTP 写入由请求级依赖提交。Run 与 Account Recovery 的 Service 明确控制跨步事务的时机。Worker、工具和独立结算适配器按照各自调用边界提交。
+- **事务所有者：** 普通 HTTP 写入由请求级依赖提交。Run 的 Service 明确控制跨步事务的时机。Worker、工具和独立结算适配器按照各自调用边界提交。
 - **不变量：** ORM rows 和 provider-specific response objects 不会跨越 application ports。
 
 ### Dayboard Agent
@@ -176,7 +176,7 @@ domain
 | Reminder delivery | Reminder delivery 加 source projection | source lock + due claim + delivered/expired/cancelled transition | 先锁 source；queue states 不是 inbox states |
 | Voice transcription | Voice transcript row | commit `processing`；external ASR；独立的 terminal commit | 绝不跨 ASR 持有 transaction |
 | Provider usage | 以 user ID 和 Run 为 key 的 immutable aggregate | 独立的 user-scoped settlement transaction | accounting failure 不会替换 terminal Run outcome |
-| Password reset | credential、reset tokens、sessions | password update + token consumption + session revocation | raw reset token 从不存储 |
+| 登录 | `users` | 校验密码后按用户、密码哈希和启用状态更新令牌 | 新登录替换旧令牌，旧令牌不能退出新会话 |
 
 ## Event 与 payload 所有权
 

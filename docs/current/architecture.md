@@ -166,7 +166,7 @@ Reminder inbox 和 delivery processing 通过各自的 Repository 接收 domain 
 
 语音路由处理上传并调用 `VoiceTranscriptionService`。服务通过注入的音频探测器检查时长。服务先写入 `processing`，调用 ASR 后再写入 `completed` 或 `failed`。Repository 在该会话上为每步操作开启短事务，等待 ASR 期间释放数据库连接。终态更新只锁定属于当前用户且仍处于 `processing` 的记录。Repository 返回领域对象，ORM 行和 provider request metadata 留在 `app.db`。
 
-Account Recovery 的 service 直接依赖 `AccountRecoveryRepository`，负责 CSPRNG token generation、SHA-256 token digests、password-hasher orchestration 和 expiry policy。Service 使用 composition 注入的事务完成 token 签发或消费。签发提交后，API 安排邮件后台投递。密码重置成功后，前端清除本地会话 token。Repository operations 首先锁定 `UserRow`，再重新验证并锁定 reset tokens 和 credentials。Login 首先只读取 credential snapshot，结束该 read transaction，然后在 worker thread 中验证 password，期间不持有 database lock。随后，一个短 write transaction 获取同一个 User-row gate，重新验证 password hash 和 active account state，并创建 Session。因此，并发 reset 要么使 snapshot 失效，要么撤销 reset 之前提交的 Session。Password update、所有 unused-token consumption 和所有 active-Session revocation 要么一起 commit，要么一起 rollback。Raw reset tokens 只存在于 outbound reset URL 中，从不存储。
+登录时，认证仓储读取密码哈希后结束读事务。密码校验在线程中完成。校验通过后，通过一条条件更新重新检查账号状态和密码哈希，再原子替换当前令牌摘要和过期时间。详见[身份模型](./identity-model.md)。
 
 Provider Usage 在 Run 到达其权威终态后，通过一个狭窄的 settlement port。SQLAlchemy settlement adapter 打开自己的短 Session，将 SQL 委托给 repository，并在没有 feature-specific Unit-of-Work 或 application service 的情况下 commit 或 rollback。Typed aggregates 和 storage-neutral settlement results 跨越该 port；SQLAlchemy rows 保留在 `app.db` 中。PostgreSQL 通过对可信 Run 执行 user-scoped 的 `INSERT ... SELECT` 来插入，因此错误的 user 无法创建记录或占用唯一的 `(user_id, run_id)` key。并发 settlement 具有幂等性且不可变：恰好一个 transaction 创建 aggregate，且只有该 winner 可以协调之前的 Redis budget reservation。Usage persistence 或 budget-reconciliation failures 会被记录，但不会改变 completed 或 failed Run outcome。
 
@@ -249,7 +249,7 @@ Dayboard PostgreSQL 是 product 和应用层 lifecycle state 的权威来源。N
 
 PostgreSQL 存储：
 
-- users、credentials、sessions、external identities 和 profiles；
+- 账号、密码哈希、偏好与当前登录令牌摘要；
 - calendar entries、tasks、reminders 和 delivery records；
 - conversation threads、messages、compaction summaries 和 clarification state；
 - Agent Runs、持久化 RuntimeJournal events 和 provider usage settlement；

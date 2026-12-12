@@ -93,8 +93,6 @@ class AuthService:
     async def authenticate(
         self,
         token: str | None,
-        *,
-        record_activity: bool = False,
     ) -> tuple[AccountIdentity, Literal["session_token", "eval_token"]]:
         if token is None:
             raise AuthenticationRequiredError
@@ -115,7 +113,6 @@ class AuthService:
         account = await self.accounts.find_session_account(
             digest,
             now=datetime.now(UTC),
-            record_activity=record_activity,
         )
         if account is None:
             raise AuthenticationRequiredError
@@ -123,5 +120,5 @@ class AuthService:
 
     async def logout(self, token: str | None) -> None:
         if token and token.startswith(_SESSION_TOKEN_PREFIX):
-            await self.accounts.revoke_session(token_digest(token), now=datetime.now(UTC))
+            await self.accounts.revoke_session(token_digest(token))
         logger.info("dayboard.auth.logout_completed")

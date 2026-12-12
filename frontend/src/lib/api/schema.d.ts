@@ -72,57 +72,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/capabilities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Auth Capabilities */
-        get: operations["auth_capabilities_api_auth_capabilities_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/password-reset/request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Request Password Reset */
-        post: operations["request_password_reset_api_auth_password_reset_request_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/password-reset/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm Password Reset */
-        post: operations["confirm_password_reset_api_auth_password_reset_confirm_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/health": {
         parameters: {
             query?: never;
@@ -208,23 +157,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/task-items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Task Items */
-        get: operations["list_task_items_api_task_items_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/calendar-entries/{entry_id}/cancel": {
         parameters: {
             query?: never;
@@ -286,6 +218,23 @@ export interface paths {
         get?: never;
         /** Update Calendar Entry From Ui */
         put: operations["update_calendar_entry_from_ui_api_calendar_entries__entry_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/task-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Task Items */
+        get: operations["list_task_items_api_task_items_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -739,11 +688,6 @@ export interface components {
          * @enum {string}
          */
         AgentRunStatus: "queued" | "running" | "needs_clarification" | "completed" | "failed" | "cancelled";
-        /** AuthCapabilitiesResponse */
-        AuthCapabilitiesResponse: {
-            /** Password Reset Available */
-            password_reset_available: boolean;
-        };
         /** AuthSessionResponse */
         AuthSessionResponse: {
             /** User Id */
@@ -1058,26 +1002,6 @@ export interface components {
             identifier: string;
             /** Password */
             password: string;
-        };
-        /** PasswordResetConfirmRequest */
-        PasswordResetConfirmRequest: {
-            /** Token */
-            token: string;
-            /** Password */
-            password: string;
-        };
-        /** PasswordResetRequest */
-        PasswordResetRequest: {
-            /**
-             * Email
-             * Format: email
-             */
-            email: string;
-        };
-        /** PasswordResetRequestResponse */
-        PasswordResetRequestResponse: {
-            /** Message */
-            message: string;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -1580,90 +1504,6 @@ export interface operations {
             };
         };
     };
-    auth_capabilities_api_auth_capabilities_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthCapabilitiesResponse"];
-                };
-            };
-        };
-    };
-    request_password_reset_api_auth_password_reset_request_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasswordResetRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasswordResetRequestResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    confirm_password_reset_api_auth_password_reset_confirm_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasswordResetConfirmRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     health_health_get: {
         parameters: {
             query?: never;
@@ -1805,43 +1645,6 @@ export interface operations {
             };
         };
     };
-    list_task_items_api_task_items_get: {
-        parameters: {
-            query?: {
-                status?: string;
-                due_kind?: "all" | "dated" | "undated";
-                date?: string | null;
-                due_from?: string | null;
-                due_to?: string | null;
-                cursor?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SchedulePage_TaskItemView_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     cancel_calendar_entry_from_ui_api_calendar_entries__entry_id__cancel_post: {
         parameters: {
             query?: never;
@@ -1969,6 +1772,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarEntryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_task_items_api_task_items_get: {
+        parameters: {
+            query?: {
+                status?: string;
+                due_kind?: "all" | "dated" | "undated";
+                date?: string | null;
+                due_from?: string | null;
+                due_to?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePage_TaskItemView_"];
                 };
             };
             /** @description Validation Error */

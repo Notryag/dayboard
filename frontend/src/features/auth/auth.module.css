@@ -43,13 +43,6 @@
   background: var(--dayboard-color-primary-surface);
 }
 
-.authPanel h1 {
-  margin-bottom: var(--space-4);
-  font-size: var(--font-size-display);
-  font-weight: var(--font-weight-bold);
-  line-height: var(--line-height-heading);
-}
-
 .authPanel h1.visuallyHidden {
   position: absolute;
   width: 1px;
@@ -114,44 +107,6 @@
 .error {
   color: var(--dayboard-color-danger);
   font-size: var(--font-size-label);
-}
-
-.notice {
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--dayboard-color-border);
-  border-radius: var(--radius-md);
-  color: var(--dayboard-color-text);
-  background: var(--dayboard-color-surface-muted);
-  font-size: var(--font-size-ui);
-  line-height: 1.5;
-}
-
-.linkButton,
-.backButton {
-  width: fit-content;
-  border: 0;
-  padding: 0;
-  color: var(--dayboard-color-primary);
-  background: transparent;
-  cursor: pointer;
-  font-size: var(--font-size-ui);
-}
-
-.linkButton {
-  justify-self: end;
-}
-
-.backButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-size);
-  margin-bottom: var(--space-3);
-}
-
-.linkButton:hover,
-.backButton:hover {
-  color: var(--dayboard-color-primary-hover);
 }
 
 .submit {

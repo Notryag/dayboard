@@ -70,14 +70,7 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     from app.db.session import SessionLocal
     from app.models.calendar import CalendarEntryRow
     from app.models.conversations import ConversationStateRow, ConversationThreadRow
-    from app.models.identity import (
-        ExternalIdentityRow,
-        PasswordResetTokenRow,
-        UserCredentialRow,
-        UserProfileRow,
-        UserRow,
-        UserSessionRow,
-    )
+    from app.models.identity import UserRow
     from app.models.reminders import ReminderDeliveryRow
     from app.models.runs import (
         AgentRunEventRow,
@@ -89,11 +82,6 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     from app.models.voice import VoiceTranscriptRow
 
     rows_to_clear = (
-        PasswordResetTokenRow,
-        UserSessionRow,
-        ExternalIdentityRow,
-        UserCredentialRow,
-        UserProfileRow,
         UserRow,
         ReminderDeliveryRow,
         ConversationStateRow,

@@ -28,6 +28,7 @@
 ## 当前规范事实
 
 - [当前架构](./current/architecture.md)：系统和所有权边界。
+- [数据库设计](./current/database.md)：业务表关系、认证、聊天历史与 Agent 检查点。
 - [模块图](./current/module-map.md)：代码位置、依赖、事务和不变量映射。
 - [产品模型](./current/product-model.md)：调度/任务语义和产品范围。
 - [身份模型](./current/identity-model.md)：已认证的所有权和隔离。
@@ -51,6 +52,7 @@
 ## 计划、记录、决策与历史
 
 - [当前路线图](./plans/roadmap.md)：未完成的 token、gateway、Eval 和通知工作。
+- [数据库设计评审](./plans/database-review.md)：待讨论的表结构和数据完整性问题。
 - [Token 优化记录](./records/agent-token-optimization-history.md)：只追加的生产测量记录。
 - [ADR](./adr/README.md)：架构决策及其依据。
 - [归档](./archive/README.md)：过期计划和审计；绝不能作为当前指导。

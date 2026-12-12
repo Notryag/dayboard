@@ -194,7 +194,6 @@ export async function installApiFixture(
       await route.fulfill({ headers: corsHeaders(), status: 204 });
       return;
     }
-    if (path === "/api/auth/capabilities") return json(route, { password_reset_available: true });
     if (path === "/api/auth/register" || path === "/api/auth/login") {
       state.account = account();
       return json(route, { ...state.account, access_token: sessionToken });

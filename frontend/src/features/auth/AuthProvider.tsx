@@ -10,7 +10,6 @@ import {
 } from "@/lib/api/client";
 import {
   getAccount,
-  getAuthCapabilities,
   loginAccount,
   logoutAccount,
   registerAccount,
@@ -21,8 +20,7 @@ import {
 type AuthContextValue = {
   account: Account | null;
   isLoading: boolean;
-  passwordResetAvailable: boolean;
-  recoveryError: string | null;
+  sessionError: string | null;
   login: (identifier: string, password: string) => Promise<void>;
   register: (registration: Registration) => Promise<void>;
   logout: () => Promise<void>;
@@ -35,8 +33,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [account, setAccount] = useState<Account | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [passwordResetAvailable, setPasswordResetAvailable] = useState(false);
-  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
 
   useEffect(() => {
     function invalidateSession() {
@@ -53,39 +50,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch((error: unknown) => {
         setAccount(null);
         if (!(error instanceof ApiError && error.status === 401)) {
-          setRecoveryError(userFacingApiError(error, t("auth.serviceUnavailable"), locale));
+          setSessionError(userFacingApiError(error, t("auth.serviceUnavailable"), locale));
         }
       })
       .finally(() => setIsLoading(false));
   }, [locale, t]);
 
-  useEffect(() => {
-    void getAuthCapabilities()
-      .then((capabilities) => setPasswordResetAvailable(capabilities.password_reset_available))
-      .catch(() => setPasswordResetAvailable(false));
-  }, []);
-
   const value = useMemo<AuthContextValue>(
     () => ({
       account,
       isLoading,
-      passwordResetAvailable,
-      recoveryError,
+      sessionError,
       async login(identifier, password) {
-        setRecoveryError(null);
+        setSessionError(null);
         const nextAccount = await loginAccount(identifier, password);
         queryClient.clear();
         setAccount(nextAccount);
       },
       async register(registration) {
-        setRecoveryError(null);
+        setSessionError(null);
         const nextAccount = await registerAccount(registration);
         queryClient.clear();
         setAccount(nextAccount);
       },
       logout: logoutAccount,
     }),
-    [account, isLoading, passwordResetAvailable, queryClient, recoveryError],
+    [account, isLoading, queryClient, sessionError],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
