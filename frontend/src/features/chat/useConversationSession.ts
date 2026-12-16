@@ -6,9 +6,7 @@ import { apiBaseUrl, userFacingApiError } from "@/lib/api/client";
 import {
   cancelRun,
   createCommandRun,
-  getActiveRun,
   getPrimaryConversation,
-  getThreadMessages,
 } from "./api";
 import { createMessage, initialMessages, persistedMessage } from "./conversationMessages";
 import { useRunStream } from "./useRunStream";
@@ -25,32 +23,28 @@ export function useConversationSession() {
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isThreadBootstrapping, setIsThreadBootstrapping] = useState(true);
+  const [isBootstrapping, setIsBootstrapping] = useState(true);
   const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
   const [nextMessageCursor, setNextMessageCursor] = useState<string | null>(null);
-  const [threadId, setThreadId] = useState<string | null>(null);
-  const initializingThreadRef = useRef(false);
+  const ready = !isBootstrapping && bootstrapError === null;
+  const initializingRef = useRef(false);
   const loadingOlderMessagesRef = useRef(false);
 
-  const consumeRun = useCallback(async (runId: string, resolvedThreadId: string) => {
+  const consumeRun = useCallback(async (runId: string) => {
     setActiveRunId(runId);
-    const result = await followRun(runId, resolvedThreadId);
+    const result = await followRun(runId);
     dispatch({ type: "schedule_changed" });
     dispatch({ type: "run_result_received", runId, text: result });
   }, [dispatch, followRun]);
 
   useEffect(() => {
-    if (initializingThreadRef.current) return;
-    initializingThreadRef.current = true;
+    if (initializingRef.current) return;
+    initializingRef.current = true;
     setBootstrapError(null);
-    setIsThreadBootstrapping(true);
+    setIsBootstrapping(true);
 
-    async function initializeThread() {
-      const currentThread = await getPrimaryConversation();
-      const resolvedThreadId = currentThread.id;
-
-      const history = await getThreadMessages(resolvedThreadId);
-      setThreadId(resolvedThreadId);
+    async function initializeConversation() {
+      const history = await getPrimaryConversation();
       setNextMessageCursor(history.next_cursor);
       dispatch({
         type: "messages_replaced",
@@ -59,36 +53,35 @@ export function useConversationSession() {
           : initialMessages(locale),
       });
 
-      const activeRun = await getActiveRun(resolvedThreadId);
-      if (!activeRun) return;
+      if (!history.active_run_id) return;
       setIsSubmitting(true);
       dispatch({ type: "progress_reset" });
       try {
-        await consumeRun(activeRun.id, resolvedThreadId);
+        await consumeRun(history.active_run_id);
       } finally {
         setIsSubmitting(false);
         setActiveRunId(null);
       }
     }
 
-    void initializeThread()
+    void initializeConversation()
       .catch((error: unknown) => {
-        initializingThreadRef.current = false;
+        initializingRef.current = false;
         setBootstrapError(userFacingApiError(error, t("chat.bootstrapFailed"), locale));
       })
-      .finally(() => setIsThreadBootstrapping(false));
+      .finally(() => setIsBootstrapping(false));
   }, [bootstrapAttempt, consumeRun, dispatch, locale, t]);
 
   const submitCommand = useCallback(async (submittedText: string) => {
     const text = submittedText.trim();
-    if (!text || isSubmitting || !threadId) return;
+    if (!text || isSubmitting || !ready) return;
 
     setIsSubmitting(true);
     dispatch({ type: "progress_reset" });
     dispatch({ type: "message_appended", message: createMessage("user", text, undefined, undefined, locale) });
     try {
-      const command = await createCommandRun(threadId, { message: text });
-      await consumeRun(command.run_id, threadId);
+      const command = await createCommandRun({ message: text });
+      await consumeRun(command.run_id);
     } catch (error) {
       dispatch({ type: "activity_failed" });
       dispatch({
@@ -105,7 +98,7 @@ export function useConversationSession() {
       setIsSubmitting(false);
       setActiveRunId(null);
     }
-  }, [consumeRun, dispatch, isSubmitting, locale, t, threadId]);
+  }, [consumeRun, dispatch, isSubmitting, locale, t, ready]);
 
   const cancelActiveRun = useCallback(async () => {
     if (!activeRunId) return;
@@ -130,11 +123,11 @@ export function useConversationSession() {
   }, [dispatch]);
 
   const loadOlderMessages = useCallback(async () => {
-    if (!threadId || !nextMessageCursor || loadingOlderMessagesRef.current) return;
+    if (!nextMessageCursor || loadingOlderMessagesRef.current) return;
     loadingOlderMessagesRef.current = true;
     setIsLoadingOlderMessages(true);
     try {
-      const history = await getThreadMessages(threadId, nextMessageCursor);
+      const history = await getPrimaryConversation(nextMessageCursor);
       setNextMessageCursor(history.next_cursor);
       dispatch({
         type: "messages_prepended",
@@ -144,7 +137,7 @@ export function useConversationSession() {
       loadingOlderMessagesRef.current = false;
       setIsLoadingOlderMessages(false);
     }
-  }, [dispatch, locale, nextMessageCursor, threadId]);
+  }, [dispatch, locale, nextMessageCursor]);
 
   const retryBootstrap = useCallback(() => {
     setBootstrapAttempt((current) => current + 1);
@@ -157,7 +150,7 @@ export function useConversationSession() {
     bootstrapError,
     cancelActiveRun,
     isSubmitting,
-    isThreadBootstrapping,
+    isBootstrapping,
     isLoadingOlderMessages,
     hasOlderMessages: nextMessageCursor !== null,
     loadOlderMessages,
@@ -167,6 +160,6 @@ export function useConversationSession() {
     retryBootstrap,
     scheduleRevision,
     submitCommand,
-    threadId,
+    ready,
   };
 }

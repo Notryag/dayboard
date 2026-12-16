@@ -5,7 +5,7 @@ import { EventSource } from "eventsource";
 import { getMessage, useI18n } from "@/i18n";
 import { apiErrorFromResponse } from "@/lib/api/client";
 import { sessionAuthorization } from "@/lib/api/sessionToken";
-import { getRun, getThreadMessages } from "./api";
+import { getRun, getPrimaryConversation } from "./api";
 import { initialMessages } from "./conversationMessages";
 import { isTerminalRunEvent, parseRunEvent, runEventNames, type RunEvent } from "./runEvents";
 import { runStreamReducer, terminalFallback, terminalEventFromRun, terminalStatuses } from "./runStreamState";
@@ -23,7 +23,7 @@ export function useRunStream(apiUrl: string) {
 
   useEffect(() => () => activeStreamRef.current?.close(), []);
 
-  const followRun = useCallback((runId: string, threadId: string): Promise<string> => {
+  const followRun = useCallback((runId: string): Promise<string> => {
     const authorization = sessionAuthorization();
     return new Promise((resolve, reject) => {
       let retries = 0;
@@ -49,7 +49,7 @@ export function useRunStream(apiUrl: string) {
 
       function recoverConversation() {
         replayIncomplete = true;
-        void getThreadMessages(threadId)
+        void getPrimaryConversation()
           .then((history) => {
             if (settled) return;
             const message = history.items.find(

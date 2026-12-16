@@ -43,7 +43,7 @@ function ChatHome() {
     hasOlderMessages,
     isSubmitting,
     isLoadingOlderMessages,
-    isThreadBootstrapping,
+    isBootstrapping,
     loadOlderMessages,
     markScheduleChanged,
     messages,
@@ -51,7 +51,7 @@ function ChatHome() {
     retryBootstrap,
     scheduleRevision,
     submitCommand,
-    threadId,
+    ready,
   } = useConversationSession();
   const [input, setInput] = useState("");
   const [activeView, setActiveView] = useState<PrimaryView>("chat");
@@ -180,12 +180,12 @@ function ChatHome() {
               <div className={styles.composerDock}>
                 {bootstrapError ? (
                   <ConversationBootstrapNotice
-                    busy={isThreadBootstrapping}
+                    busy={isBootstrapping}
                     error={bootstrapError}
                     onRetry={retryBootstrap}
                   />
                 ) : null}
-                {!isSubmitting && !input && threadId && messages.length === 1 && messages[0].id === "welcome" ? (
+                {!isSubmitting && !input && ready && messages.length === 1 && messages[0].id === "welcome" ? (
                   <ConversationSuggestions
                     onSelect={(text) => {
                       setInput(text);
@@ -200,14 +200,14 @@ function ChatHome() {
                 />
                 <Composer
                   activeRunId={activeRunId}
-                  disabled={!threadId || isThreadBootstrapping}
+                  disabled={!ready}
                   inputMode={inputMode}
                   isSubmitting={isSubmitting}
                   onCancelRun={() => void cancelActiveRun()}
                   onChange={setInput}
                   onInputModeChange={setInputMode}
                   onSubmit={(text) => {
-                    if (!text.trim() || isSubmitting || !threadId) return;
+                    if (!text.trim() || isSubmitting || !ready) return;
                     setInput("");
                     void submitCommand(text);
                   }}

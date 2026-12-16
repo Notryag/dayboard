@@ -79,3 +79,29 @@ async def create_thread_command_run(
         thread_id=thread_id,
     )
     return _command_response(creation)
+
+
+@router.post(
+    "/api/conversation/messages",
+    response_model=CommandRunResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+@limiter.limit(lambda: get_settings().rate_limit_command)
+async def send_conversation_message(
+    request: Request,
+    body: CommandRequest,
+    service: CommandDep,
+    user_context: UserContext = Depends(get_user_context),
+    dispatcher: RedisCommandDispatcher = Depends(get_command_dispatcher),
+    idempotency_key: IdempotencyKey = None,
+) -> CommandRunResponse:
+    del request
+    thread = await service.conversations.get_or_create_primary_thread(user_context)
+    creation = await service.create_or_get_command_run(
+        user_context,
+        body,
+        idempotency_key=idempotency_key,
+        enqueue=dispatcher.enqueue,
+        thread_id=thread.id,
+    )
+    return _command_response(creation)

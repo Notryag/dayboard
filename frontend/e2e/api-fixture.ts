@@ -224,34 +224,7 @@ export async function installApiFixture(
         duration_seconds: 1,
       });
     }
-    if (path === "/api/conversation" && method === "PUT") {
-      state.threadId ??= `thread-${++sequence}`;
-      return json(route, {
-        id: state.threadId,
-        user_id: "user-1",
-        is_primary: true,
-        title: null,
-        status: "active",
-        summary: null,
-        created_at: now,
-        updated_at: now,
-      });
-    }
-    if (path === "/api/threads" && method === "POST") {
-      state.threadId = `thread-${++sequence}`;
-      return json(route, {
-        id: state.threadId,
-        user_id: "user-1",
-        is_primary: false,
-        title: null,
-        status: "active",
-        summary: null,
-        created_at: now,
-        updated_at: now,
-      });
-    }
-    const messagesMatch = path.match(/^\/api\/threads\/([^/]+)\/messages$/);
-    if (messagesMatch) {
+    if (path === "/api/conversation" && method === "GET") {
       const before = url.searchParams.get("before");
       const beforeIndex = before
         ? state.messages.findIndex((message) => message.id === before)
@@ -260,13 +233,12 @@ export async function installApiFixture(
       const start = Math.max(0, end - 30);
       return json(route, {
         items: state.messages.slice(start, end),
+        active_run_id: state.activeRun?.id ?? null,
         next_cursor: start > 0 ? state.messages[start].id : null,
       });
     }
-    const activeMatch = path.match(/^\/api\/threads\/([^/]+)\/active-run$/);
-    if (activeMatch) return json(route, state.activeRun);
-    const commandMatch = path.match(/^\/api\/threads\/([^/]+)\/command-runs$/);
-    if (commandMatch && method === "POST") {
+    if (path === "/api/conversation/messages" && method === "POST") {
+      state.threadId ??= `thread-${++sequence}`;
       const runId = `run-${++sequence}`;
       const message = String((body as Json).message);
       const spec = state.onCommand?.(message, state, runId) ?? {
@@ -276,7 +248,7 @@ export async function installApiFixture(
       state.activeRun = { id: runId, status: "running", last_ai_message: null };
       state.messages.push({
         id: `message-${sequence}-user`,
-        thread_id: commandMatch[1],
+        thread_id: state.threadId,
         run_id: runId,
         role: "user",
         content: message,
@@ -286,7 +258,7 @@ export async function installApiFixture(
       if (spec.persistedText !== undefined) {
         state.messages.push({
           id: `message-${sequence}-assistant`,
-          thread_id: commandMatch[1],
+          thread_id: state.threadId,
           run_id: runId,
           role: "assistant",
           content: spec.persistedText,
@@ -294,7 +266,7 @@ export async function installApiFixture(
           created_at: now,
         });
       }
-      return json(route, { run_id: runId, status: "queued", thread_id: commandMatch[1] });
+      return json(route, { run_id: runId, status: "queued", thread_id: state.threadId });
     }
     const streamMatch = path.match(/^\/api\/runs\/([^/]+)\/events\/stream$/);
     if (streamMatch) {

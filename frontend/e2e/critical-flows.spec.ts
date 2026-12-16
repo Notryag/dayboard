@@ -25,7 +25,7 @@ async function swipeWorkspace(
   await page.mouse.up();
 }
 
-test("register, login, and create a conversation thread", async ({ page }) => {
+test("register and login without creating an empty conversation", async ({ page }) => {
   const state = await installApiFixture(page, { account: null });
   await page.goto("/dayboard");
   await page.getByRole("button", { name: "注册" }).click();
@@ -34,7 +34,8 @@ test("register, login, and create a conversation thread", async ({ page }) => {
   await page.getByRole("textbox", { name: "确认密码" }).fill("correct-horse-battery");
   await page.getByRole("button", { name: "创建账号" }).click();
   await expect(page.getByRole("region", { name: "对话", exact: true })).toBeVisible();
-  await expect.poll(() => state.threadId).not.toBeNull();
+  await expect(page.getByPlaceholder("输入日程或任务")).toBeEnabled();
+  expect(state.threadId).toBeNull();
 
   await page.getByRole("button", { name: "设置" }).click();
   await page.getByRole("button", { name: "退出登录" }).click();
@@ -390,7 +391,7 @@ test("reload restores history and rejoins an active Run", async ({ page }) => {
   await page.goto("/dayboard");
   await expect(page.getByText("昨天的历史消息")).toBeVisible();
   await expect(page.getByText("恢复后的日程")).toBeVisible();
-  expect(state.requests.some((request) => request.path.endsWith("/active-run"))).toBeTruthy();
+  expect(state.requests.some((request) => request.path.endsWith("/active-run"))).toBeFalsy();
   expect(state.requests.some((request) => request.path === "/api/runs/run-active/events/stream")).toBeTruthy();
 });
 

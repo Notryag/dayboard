@@ -73,9 +73,9 @@ Delivery queue 不是 user inbox。Web reminder center 只接收 `delivered` 和
 ## 会话与澄清
 
 Conversation threads 和 messages 是持久化的，并按 user scope 限定。有界 context 和持久化的 compaction summaries 防止每次 model call 都发送完整历史。
-Mobile client 在加载历史前，会从 PostgreSQL 解析所有者的 primary Thread。
+聊天页通过 `GET /api/conversation` 一次读取首屏消息、分页游标和 `active_run_id`。没有主会话时返回空列表。首次通过 `POST /api/conversation/messages` 发送消息时，后端按登录用户创建主会话。
 Device-local storage 永远不决定 conversation ownership，因此其他设备会恢复同一份 durable history，而不会静默创建独立 conversation。
-产品为每个 owner 暴露一个 primary conversation。首屏加载最新的 30 条 messages，向上滚动时使用 user-scoped `(created_at, id)` cursor 获取更早的 pages，同时不改变可见的 scroll position。隔离的 evaluation Threads 是 active、non-primary records（`is_primary = false`）；它们不是 product conversations，也不会出现在该 history 中。`active | archived` 只描述 lifecycle，archived Threads 不能接受新的 Runs。
+产品为每个 owner 暴露一个 primary conversation。首屏加载最新的 30 条 messages，向上滚动时使用 当前用户和会话内的消息 ID 游标，按事件序号 `seq` 获取更早的 pages，同时不改变可见的 scroll position。隔离的 evaluation Threads 是 active、non-primary records（`is_primary = false`）；它们不是 product conversations，也不会出现在该 history 中。`active | archived` 只描述 lifecycle，archived Threads 不能接受新的 Runs。
 
 澄清以助手问题结束本轮。用户可以自由回答、点选文字建议或改变话题，下一条消息在同一会话开启新 Run。日程和任务选项也以文字发送，变更前应重新查询目标。
 

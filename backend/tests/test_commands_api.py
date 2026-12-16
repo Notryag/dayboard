@@ -725,3 +725,36 @@ async def test_stream_run_events_ignores_live_cursor_for_terminal_run(
     assert response.status_code == 200
     assert "event: run_completed\n" in response.text
     assert '"content": "已安排"' in response.text
+
+
+async def test_primary_chat_bootstrap_and_retry(
+    api_app: FastAPI, db_session: AsyncSession, user_context: UserContext
+) -> None:
+    async with AsyncClient(transport=ASGITransport(app=api_app), base_url="http://test") as client:
+        isolated = await client.post("/api/command-runs", json={"message": "isolated"})
+        assert isolated.status_code == 202
+        empty = await client.get("/api/conversation")
+        assert empty.json() == {"items": [], "next_cursor": None, "active_run_id": None}
+        assert (
+            await build_conversation_service(db_session).threads.get_primary(user_context) is None
+        )
+
+        headers = {"Idempotency-Key": "primary-chat"}
+
+        async def send():
+            return await client.post(
+                "/api/conversation/messages", json={"message": "明早九点开会"}, headers=headers
+            )
+
+        first = await send()
+        assert first.status_code == 202
+        assert (await send()).json() == first.json()
+        assert first.json()["thread_id"] != isolated.json()["thread_id"]
+        history = (await client.get("/api/conversation")).json()
+        assert history["active_run_id"] == first.json()["run_id"]
+        assert [item["content"] for item in history["items"]] == ["明早九点开会"]
+        other = UserContext(
+            user_id=uuid4(), timezone=user_context.timezone, locale=user_context.locale
+        )
+        api_app.dependency_overrides[get_user_context] = lambda: other
+        assert (await client.get("/api/conversation")).json() == empty.json()

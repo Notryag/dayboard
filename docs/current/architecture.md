@@ -58,7 +58,7 @@ flowchart LR
 ```
 
 PostgreSQL 是账户、日程、会话、Run、持久化 Run 事件、提醒和 provider usage 的事实来源。Redis 负责队列投递、限流、协调以及有界的实时 StreamBridge 重放。Redis 不是权威的产品存储。
-会话初始化会从 PostgreSQL 解析所有者的 primary Thread；浏览器本地状态不能在不同设备之间创建独立的历史边界。
+聊天页无需传递 Thread ID。后端从 PostgreSQL 查询登录用户的主会话和活动 Run，再按会话加载消息；浏览器本地状态不能在不同设备之间创建独立的历史边界。
 primary Thread 由部分唯一数据库索引保护。会话消息是 Thread 有序的 `agent_run_events` 日志中
 `category=message` 的行，使用游标分页而不是无界的历史响应；刷新和跨设备访问时 PostgreSQL 仍然是权威来源。
 `agent_runs` 负责状态、时间戳、错误和有界的列表摘要，而不是完整的输入或输出正文。

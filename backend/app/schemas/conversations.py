@@ -90,3 +90,7 @@ class DayboardConversationMessage(BaseModel):
 class DayboardConversationMessagePage(BaseModel):
     items: list[DayboardConversationMessage]
     next_cursor: UUID | None
+
+
+class PrimaryConversationPage(DayboardConversationMessagePage):
+    active_run_id: UUID | None

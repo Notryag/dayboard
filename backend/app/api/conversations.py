@@ -12,7 +12,11 @@ from app.dependencies.conversation_and_runs import ConversationDep
 from app.dependencies.session import commit_on_success
 from app.domain.conversations import ConversationThread
 from app.domain.identity import UserContext
-from app.schemas.conversations import DayboardConversationMessagePage, ThreadCreateRequest
+from app.schemas.conversations import (
+    DayboardConversationMessagePage,
+    PrimaryConversationPage,
+    ThreadCreateRequest,
+)
 
 router = APIRouter()
 
@@ -59,3 +63,17 @@ async def get_thread_messages(
         limit=limit,
     )
     return project_conversation_message_page(page)
+
+
+@router.get("/api/conversation")
+async def get_primary_conversation(
+    conversations: ConversationDep,
+    before: UUID | None = None,
+    limit: int = Query(default=30, ge=1, le=100),
+    user_context: UserContext = Depends(get_user_context),
+) -> PrimaryConversationPage:
+    page, active_run_id = await conversations.primary_page(user_context, before=before, limit=limit)
+    history = project_conversation_message_page(page)
+    return PrimaryConversationPage(
+        items=history.items, next_cursor=history.next_cursor, active_run_id=active_run_id
+    )

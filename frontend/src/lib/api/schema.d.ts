@@ -334,7 +334,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Primary Conversation */
+        get: operations["get_primary_conversation_api_conversation_get"];
         /** Get Or Create Primary Conversation */
         put: operations["get_or_create_primary_conversation_api_conversation_put"];
         post?: never;
@@ -389,6 +390,23 @@ export interface paths {
         put?: never;
         /** Create Thread Command Run */
         post: operations["create_thread_command_run_api_threads__thread_id__command_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversation/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Conversation Message */
+        post: operations["send_conversation_message_api_conversation_messages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -888,6 +906,15 @@ export interface components {
             identifier: string;
             /** Password */
             password: string;
+        };
+        /** PrimaryConversationPage */
+        PrimaryConversationPage: {
+            /** Items */
+            items: components["schemas"]["DayboardConversationMessage"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Active Run Id */
+            active_run_id: string | null;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -1846,6 +1873,38 @@ export interface operations {
             };
         };
     };
+    get_primary_conversation_api_conversation_get: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrimaryConversationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_or_create_primary_conversation_api_conversation_put: {
         parameters: {
             query?: never;
@@ -1944,6 +2003,41 @@ export interface operations {
             path: {
                 thread_id: string;
             };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommandRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_conversation_message_api_conversation_messages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {

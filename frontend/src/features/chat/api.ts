@@ -3,31 +3,12 @@ import type {
   AgentRun,
   CommandRequest,
   CommandRun,
-  ConversationMessagePage,
-  ConversationThread,
+  PrimaryConversationPage,
 } from "@/lib/api/types";
 
-export async function getPrimaryConversation(): Promise<ConversationThread> {
-  const { data } = await apiClient.PUT("/api/conversation");
-  return requireApiData(data);
-}
-
-export async function getThreadMessages(
-  threadId: string,
-  before?: string,
-): Promise<ConversationMessagePage> {
-  const { data } = await apiClient.GET("/api/threads/{thread_id}/messages", {
-    params: {
-      path: { thread_id: threadId },
-      query: { before, limit: 30 },
-    },
-  });
-  return requireApiData(data);
-}
-
-export async function getActiveRun(threadId: string): Promise<AgentRun | null> {
-  const { data } = await apiClient.GET("/api/threads/{thread_id}/active-run", {
-    params: { path: { thread_id: threadId } },
+export async function getPrimaryConversation(before?: string): Promise<PrimaryConversationPage> {
+  const { data } = await apiClient.GET("/api/conversation", {
+    params: { query: { before, limit: 30 } },
   });
   return requireApiData(data);
 }
@@ -40,12 +21,10 @@ export async function getRun(runId: string): Promise<AgentRun> {
 }
 
 export async function createCommandRun(
-  threadId: string,
   body: CommandRequest,
 ): Promise<CommandRun> {
-  const { data } = await apiClient.POST("/api/threads/{thread_id}/command-runs", {
+  const { data } = await apiClient.POST("/api/conversation/messages", {
     params: {
-      path: { thread_id: threadId },
       header: { "Idempotency-Key": crypto.randomUUID() },
     },
     body,

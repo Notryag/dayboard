@@ -22,7 +22,7 @@ queued ----------------> cancelled
 ## 创建与排队
 
 ```text
-POST /api/threads/{thread_id}/command-runs
+POST /api/conversation/messages
   -> 认证并解析 UserContext
   -> 校验 command、Idempotency-Key 和 active Thread lifecycle
   -> 在 PostgreSQL 中持久化 user message 和 queued agent_run
@@ -183,7 +183,7 @@ SSE 在开始订阅和收到心跳时读取 PostgreSQL 中的 Run 状态，检�
 
 North 的 `ask_clarification` 工具结束本轮。Dayboard 将问题、可选的文字建议和 Run 终态 `needs_clarification` 一起提交，再通过 `clarification_requested` 推送。文字建议随助手消息的 `presentation.payload.suggestions` 保存，刷新后仅最后一条助手消息可以显示按钮。
 
-点击按钮、自由回答和改变话题都通过 `POST /api/threads/{thread_id}/command-runs` 发送文字。新 Run 在相同 Thread 上使用 Checkpoint 和新的 HumanMessage。选择日程或任务后，提示词要求重新搜索，只有唯一匹配时才能使用当前版本变更对象。文字建议不携带可信的对象标识或写入授权。
+点击按钮、自由回答和改变话题都通过 `POST /api/conversation/messages` 发送文字。新 Run 在相同 Thread 上使用 Checkpoint 和新的 HumanMessage。选择日程或任务后，提示词要求重新搜索，只有唯一匹配时才能使用当前版本变更对象。文字建议不携带可信的对象标识或写入授权。
 
 ## 取消与失败
 

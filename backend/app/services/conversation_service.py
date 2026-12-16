@@ -107,6 +107,22 @@ class ConversationService:
         limit: int,
     ) -> ConversationMessagePage:
         await self.require_thread(context, thread_id)
+        return await self._message_page(context, thread_id, before=before, limit=limit)
+
+    async def primary_page(
+        self, context: UserContext, *, before: UUID | None, limit: int
+    ) -> tuple[ConversationMessagePage, UUID | None]:
+        # Read active first so a Run finishing during pagination can still be followed.
+        ids = await self.threads.primary_ids(context)
+        if ids is None:
+            return ConversationMessagePage(items=[], next_cursor=None), None
+        thread_id, active_run_id = ids
+        page = await self._message_page(context, thread_id, before=before, limit=limit)
+        return page, active_run_id
+
+    async def _message_page(
+        self, context: UserContext, thread_id: UUID, *, before: UUID | None, limit: int
+    ) -> ConversationMessagePage:
         events, next_cursor = await self.events.list_message_page_for_thread(
             context,
             thread_id,

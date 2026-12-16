@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,7 @@ from app.domain.conversations import (
 )
 from app.domain.identity import UserContext
 from app.models.conversations import ConversationThreadRow
+from app.models.runs import AgentRunRow
 
 
 def conversation_thread_from_row(row: ConversationThreadRow) -> ConversationThread:
@@ -61,6 +62,29 @@ class ConversationThreadRepository:
             )
         )
         return conversation_thread_from_row(row) if row else None
+
+    async def primary_ids(self, context: UserContext) -> tuple[UUID, UUID | None] | None:
+        # Both the primary thread and its active Run have partial unique indexes.
+        row = (
+            await self.session.execute(
+                select(ConversationThreadRow.id, AgentRunRow.id)
+                .outerjoin(
+                    AgentRunRow,
+                    and_(
+                        AgentRunRow.thread_id == ConversationThreadRow.id,
+                        AgentRunRow.user_id == ConversationThreadRow.user_id,
+                        AgentRunRow.status.in_(("queued", "running")),
+                        AgentRunRow.deleted_at.is_(None),
+                    ),
+                )
+                .where(
+                    ConversationThreadRow.user_id == context.user_id,
+                    ConversationThreadRow.is_primary.is_(True),
+                    ConversationThreadRow.deleted_at.is_(None),
+                )
+            )
+        ).one_or_none()
+        return (row[0], row[1]) if row else None
 
     async def get_primary(self, context: UserContext) -> ConversationThread | None:
         row = await self.session.scalar(
